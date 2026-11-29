@@ -46,13 +46,17 @@ enum LiveExtract {
         let lp: PHLivePhoto? = await withCheckedContinuation { c in
             ip.loadObject(ofClass: PHLivePhoto.self) { o, _ in c.resume(returning: o as? PHLivePhoto) }
         }
-        guard let lp, let res = PHAssetResource.assetResources(for: lp).first(where: { $0.type == .pairedVideo }) else { return nil }
+        guard let lp, let res = pick(PHAssetResource.assetResources(for: lp)) else { return nil }
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(UUID().uuidString).mov")
         let ok: Bool = await withCheckedContinuation { c in
             let o = PHAssetResourceRequestOptions(); o.isNetworkAccessAllowed = true   // iCloud 照片：视频不在本机时去取
             PHAssetResourceManager.default().writeData(for: res, toFile: out, options: o) { err in c.resume(returning: err == nil) }
         }
         return ok ? out : nil
+    }
+    /// 调过方向／裁过的 Live，改后的视频在 fullSizePairedVideo；pairedVideo 是拍下时的原样（会横回去，寻 11-30）
+    static func pick(_ rs: [PHAssetResource]) -> PHAssetResource? {
+        rs.first(where: { $0.type == .fullSizePairedVideo }) ?? rs.first(where: { $0.type == .pairedVideo })
     }
 }
 

@@ -54,7 +54,7 @@ final class RecentPhotos: ObservableObject {
         let ext = uti.contains("heic") ? "heic" : uti.contains("png") ? "png" : "jpg"
         guard live else { return .init(image: img) }
         var video: URL? = nil
-        if a.mediaSubtypes.contains(.photoLive), let res = PHAssetResource.assetResources(for: a).first(where: { $0.type == .pairedVideo }) {
+        if a.mediaSubtypes.contains(.photoLive), let res = LiveExtract.pick(PHAssetResource.assetResources(for: a)) {
             let out = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(UUID().uuidString).mov")
             let ro = PHAssetResourceRequestOptions(); ro.isNetworkAccessAllowed = true
             let ok: Bool = await withCheckedContinuation { c in
