@@ -34,6 +34,7 @@ enum Theme {
     static let sendIdleFg = dyn(0xFFFFFF, 0x131313)
     static let knockBg = dyn(0xF3E5DD, 0x3A2C27)
     static let knockText = dyn(0x9C3D2E, 0xE0A48F)
+    static let uiKnockText = uiDyn(0x9C3D2E, 0xE0A48F)
     static let cacheTint = Color(red: 0xD9/255, green: 0x9A/255, blue: 0x66/255)
     /// 滚动条/光标/选中同色：rgba(217,119,87)
     static let scrollTint = Color(red: 217/255, green: 119/255, blue: 87/255)
