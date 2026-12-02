@@ -227,6 +227,7 @@ struct NoTag: View {
     init(_ t: String, flash: Bool) { self.t = t; self.flash = flash }
     var body: some View {
         Text(copied ? "已复制" : t).font(Theme.round(12, weight: .light)).foregroundColor(Theme.accent)
+            .lineLimit(1).fixedSize()   // 12-02 寻：她的短气泡下，那行宽度按气泡提（CapToFirst），#N 被挤成一字一列、更短的整个没了；不换行、撑出去往左长
             .opacity(dim ? 0.2 : 1)
             // 闪用 .animation(value:) 驱动、且晚一拍再起：出现那一拍和推页/滚动同一笔事务，onAppear 里的 withAnimation 被吞掉，
             // 结果就是不闪、整段 25% 淡着待 4 秒再消失（寻验 81「颜色很惨淡、4 秒后消失」）。7 段收在暗、随后无动画回实色
