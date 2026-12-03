@@ -22,6 +22,7 @@ struct CCSession: Decodable, Identifiable, Hashable {
     var model_actual: String?
     var seq: Int?
     var bg: [CCBgTask]?        // 后台还在跑的任务
+    var wake_on_refresh: Bool? // 额度回来时把攒着的话递进来、叫醒这个会话（12-03 寻）
     var running: Bool { status == "running" }
 }
 
@@ -41,6 +42,8 @@ struct CCEvent: Decodable {
     var state: String?
     var images: [String]?
     var interject: Bool?
+    var held: Bool?               // 到停线时发的：先攒着，额度回来再递（12-03）
+    var seqs: [Int]?              // kind=released：递出去的是哪几句
     var ref: Int?                 // kind=read：哪条插话被我读到了（10-28）
     var file: String?
     var type: String?
@@ -122,6 +125,7 @@ enum CCShiAPI {
     static func send(_ id: String, _ text: String, images: [String] = []) async throws { _ = try await get("sessions/\(id)/send", method: "POST", body: ["text": text, "images": images]) as Queued }
     static func stop(_ id: String) async { _ = try? await get("sessions/\(id)/stop", method: "POST", body: [:]) as [String: Bool] }
     static func compact(_ id: String) async { _ = try? await get("sessions/\(id)/compact", method: "POST", body: [:]) as Queued }
+    static func setWake(_ id: String, _ on: Bool) async -> CCSession? { try? await get("sessions/\(id)/wake", method: "POST", body: ["on": on]) }
     static func setModel(_ id: String, _ m: String) async -> CCSession? { try? await get("sessions/\(id)/model", method: "POST", body: ["model": m]) }
     static func rewind(_ id: String, seq: Int) async -> CCSession? { try? await get("sessions/\(id)/rewind", method: "POST", body: ["seq": seq]) }
     static func markRead(_ id: String, seq: Int) async {
@@ -499,6 +503,12 @@ struct CCBadge: View {
         refreshCache()
         return unreadCache
     }
+    /// 还攒着没递的那几句（seq）
+    var heldSeqs: Set<Int> {
+        refreshCache()
+        return heldCache
+    }
+    private var heldCache: Set<Int> = []
     private func refreshCache() {
         let k = (events.count, events.last?.seq ?? 0)
         guard k != blockKey else { return }
@@ -509,6 +519,8 @@ struct CCBadge: View {
             return e.type == "image" ? [e.file].compactMap { $0 } : []
         }
         unreadCache = computeUnread()
+        let released = Set(events.flatMap { $0.kind == "released" ? ($0.seqs ?? []) : [] })
+        heldCache = Set(events.filter { $0.kind == "user" && $0.held == true && !released.contains($0.seq) }.map(\.seq))
         // 每轮收尾那行（✻ Brewed for…）后面挂复制／分叉（10-30 寻：照 claude.ai，放字后边）：记下这一轮最后一段话
         var map: [Int: CCEvent] = [:], lastText: CCEvent? = nil
         for b in blockCache {
@@ -585,12 +597,14 @@ struct CCBadge: View {
     }
     func stop() { Task { await CCShiAPI.stop(id) } }
     func compact() { Task { await CCShiAPI.compact(id) } }
+    func setWake(_ on: Bool) { meta?.wake_on_refresh = on; Task { if let s = await CCShiAPI.setWake(id, on) { meta?.wake_on_refresh = s.wake_on_refresh } } }
     func setModel(_ m: String) { Task { if let s = await CCShiAPI.setModel(id, m) { meta?.model = s.model } } }
     func markRead() { if !Preview.on, last > 0 { let s = last; Task { await CCShiAPI.markRead(id, seq: s) } } }
 
     private func loadPreview() {
         guard let d = Preview.json("preview_ccshi"), let p = try? JSONDecoder().decode(CCShiPreview.self, from: d) else { return }
         meta = p.sessions.first; events = p.events; last = p.events.last?.seq ?? 0
+        if Preview.screen == "ccshiheld", let i = events.lastIndex(where: { $0.kind == "user" }) { events[i].held = true }   // 截图班：末句标「等额度」
         if Preview.screen == "ccshitools", let t = p.tools { events = t; last = t.last?.seq ?? 0 }
         if Preview.screen.hasPrefix("ccshimd"), let t = p.md {   // ccshimd 底部、ccshimdtop 顶部、ccshimddark 深色底部（截图班用）
             events = t; last = t.last?.seq ?? 0
@@ -866,7 +880,7 @@ struct CCShiSessionScreen: View {
         }
         .ccDocSheet(item: $webDoc)
         .onAppear {
-            if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshimodel"].contains(Preview.screen) {
+            if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { infoOpen = true; modelOpen = Preview.screen == "ccshimodel" }
             }
         }
@@ -911,9 +925,13 @@ struct CCShiSessionScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.meta?.title ?? "CC师").font(Theme.round(14, weight: UIDevice.isPad ? .medium : .regular))   // iPad 加粗一档（11-24 寻）
                     .foregroundColor(Theme.text).lineLimit(1)   // 手机也用深字，同 iPad（11-25 寻）
-                if let h = quotaHit { quotaRow(h, hit: true) }
-                else if let q = quotaFlash { quotaRow(q) }
-                else if let bg = m.meta?.bg, !bg.isEmpty { bgRow(bg) }   // 后台任务挂在会话名下（10-28 寻：放门楣，别占输入框上头）
+                // 门楣按时钟重算（12-03 寻：停在页面里过了刷新点红字不撤）
+                TimelineView(.periodic(from: .now, by: 20)) { _ in
+                    if let h = quotaHit { quotaRow(h, hit: true) }
+                    else if let h = heldLine { quotaRow(h) }
+                    else if let q = quotaFlash { quotaRow(q) }
+                    else if let bg = m.meta?.bg, !bg.isEmpty { bgRow(bg) }   // 后台任务挂在会话名下（10-28 寻：放门楣，别占输入框上头）
+                }
             }
             Spacer()
             if !UIDevice.isPad && !Preview.screen.hasPrefix("ipad") { HeaderClawd(m: clawd) }
@@ -923,7 +941,13 @@ struct CCShiSessionScreen: View {
         .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6).frame(minHeight: 44)
         .onChange(of: m.events.last(where: { $0.kind == "quota" })?.seq) { _ in flashQuota() }
         .onAppear { if Preview.screen == "ccshiquota" { quotaFlash = "Approaching 5-hour limit · 90% · resets 20:00" } else { flashQuota() } }
-        .task { if let u = await CCShiAPI.usage() { usage = u } else if Preview.on { usage = CCUsage(five_hour: Preview.screen == "ccshiinfohit" ? 1 : 0.36, seven_day: Preview.screen == "ccshiinfohit" ? 0.93 : 0.62, seven_day_resets: Date().timeIntervalSince1970 + 3 * 86400, five_hour_resets: Date().timeIntervalSince1970 + 7800) } }
+        .task {   // 额度条一分钟一拉（12-03 寻：界面里不跟着变）
+            while !Preview.on && !Task.isCancelled {
+                if let u = await CCShiAPI.usage() { usage = u }
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
+        .task { if Preview.on { usage = CCUsage(five_hour: Preview.screen == "ccshiinfohit" ? 1 : 0.36, seven_day: Preview.screen == "ccshiinfohit" ? 0.93 : 0.62, seven_day_resets: Date().timeIntervalSince1970 + 3 * 86400, five_hour_resets: Date().timeIntervalSince1970 + 7800) } }
     }
     /// 点圆环出来的小卡：上下文、压缩、额度（寻 10-27：一行字＋按钮放顶上容易误点，收进圆环里）
     private var infoCard: some View {
@@ -954,6 +978,17 @@ struct CCShiSessionScreen: View {
             }
             if let u = usage, let w = u.seven_day {
                 usageSection("Weekly", w, sub: Self.resetsAt(u.seven_day_resets))
+            }
+            // 到停线时发的话先攒着；开着就在额度回来时递进来叫醒这个会话，关着就跟下一句一起走（12-03 寻）
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center) {
+                    Text("Wake on reset").font(Theme.mono(13, weight: .semibold)).foregroundColor(Theme.text)
+                    Spacer(minLength: 6)
+                    Toggle("", isOn: Binding(get: { m.meta?.wake_on_refresh == true || Preview.screen == "ccshiinfowake" },
+                                             set: { m.setWake($0) }))
+                        .labelsHidden().tint(Theme.accent).scaleEffect(0.75, anchor: .trailing).frame(height: 22)
+                }
+                Text("Held messages send when limit resets").font(Theme.mono(11)).foregroundColor(Theme.muted).lineLimit(1)
             }
             VStack(spacing: 11) {
                 Rectangle().fill(Theme.dyn(0x302D27, 0xFFFFFF).opacity(0.07)).frame(height: 1)
@@ -1048,7 +1083,7 @@ struct CCShiSessionScreen: View {
                 if let imgs = e.images, !imgs.isEmpty {
                     HStack(spacing: 6) { ForEach(imgs, id: \.self) { n in CCFileImage(sid: m.id, name: n, maxW: 120, maxH: 120, all: m.imageNames) } }
                 }
-                UserRowView(text: (e.text == "（图）" && e.images?.isEmpty == false) ? "" : (e.text ?? ""), stamp: TimeFmt.stamp(e.ts), images: [], pick: e.interject == true ? "插话" : nil, size: 16)   // 干活时发的话＝插进那一轮
+                UserRowView(text: (e.text == "（图）" && e.images?.isEmpty == false) ? "" : (e.text ?? ""), stamp: TimeFmt.stamp(e.ts), images: [], pick: m.heldSeqs.contains(e.seq) ? "等额度" : (e.interject == true ? "插话" : nil), size: 16)   // 干活时发的话＝插进那一轮
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.vertical, 12)
@@ -1256,8 +1291,15 @@ struct CCShiSessionScreen: View {
         guard let e = m.events.last(where: { $0.kind == "quota" }), e.state == "hit", (e.until ?? 0) > Date().timeIntervalSince1970 else { return nil }
         return e.text
     }
+    /// 有攒着的话：会话名下挂黄字「Held · sends after HH:MM」，递出去就撤（12-03）
+    private var heldLine: String? {
+        if Preview.screen == "ccshiheld" { return "Held · sends after 20:00" }
+        guard !m.heldSeqs.isEmpty else { return nil }
+        let e = m.events.last(where: { $0.kind == "quota" && ($0.state == "held" || $0.state == "back") })
+        return e?.text ?? "Held · sends when limit resets"
+    }
     private func flashQuota() {
-        guard let e = m.events.last(where: { $0.kind == "quota" }), e.state != "hit", let t = e.text,
+        guard let e = m.events.last(where: { $0.kind == "quota" }), e.state != "hit", e.state != "held", let t = e.text,
               let at = e.ts.flatMap(TimeFmt.parse), Date().timeIntervalSince(at) < 600 else { return }
         withAnimation(.easeOut(duration: 0.2)) { quotaFlash = t }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { if quotaFlash == t { withAnimation(.easeOut(duration: 0.4)) { quotaFlash = nil } } }
