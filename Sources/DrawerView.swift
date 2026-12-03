@@ -206,7 +206,7 @@ struct DrawerView: View {
     }
 
     private func load() async {
-        if Preview.on { days = ["2026-08-20", "2026-08-28", "2026-09-01", "2026-09-02"]; window = ["2026-09-01", "2026-09-02", "2026-09-03"]; ym = (2026, 9); usage = (Preview.screen == "drawernew" ? "新号 · " : "") + "5h 19% · week 5% · Fri"; notesBadge = 1; ccBadge = 2; ccRunning = true; return }
+        if Preview.on { days = ["2026-08-20", "2026-08-28", "2026-09-01", "2026-09-02"]; window = ["2026-09-01", "2026-09-02", "2026-09-03"]; ym = (2026, 9); usage = "5h 19% · week 5% · Fri" + (Preview.screen == "drawernew" ? " ²" : ""); notesBadge = 1; ccBadge = 2; ccRunning = true; return }
         Task { ccBadge = await CCShiAPI.unread() ?? ccBadge }
         Task { if let ss = try? await CCShiAPI.sessions() { ccRunning = ss.contains { $0.running } } }
         guard let token = Keychain.token else { return }
@@ -236,8 +236,8 @@ struct DrawerView: View {
                 if Calendar.current.isDateInToday(d) { reset = " · today" }
                 else { let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEE"; reset = " · " + f.string(from: d) }
             }
-            // 克走新号时网关报的是新号（account=new，12-03 寻定），前面标出来
-            usage = (u["account"] as? String == "new" ? "新号 · " : "") + "5h \(Int(fh))% · week \(Int(sd))%" + reset
+            // 克走新号时网关报的是新号（account=new），行尾一个小角标 ²（寻 12-03 定）
+            usage = "5h \(Int(fh))% · week \(Int(sd))%" + reset + (u["account"] as? String == "new" ? " ²" : "")
             UserDefaults.standard.set(usage, forKey: "cache.usage")
         }
         let nb = (await nts)?["unread"] as? Int ?? 0
