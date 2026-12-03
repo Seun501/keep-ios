@@ -494,7 +494,7 @@ struct ChatScreen: View {
     @State private var pendingOrig: [String: (Data, String)] = [:]   // 已选的图的原样文件（11-06）   // 已选的图里哪几张是 Live：dataURL → 视频临时文件（11-06）
     @State private var plusOpen = false                 // 「+」菜单（拍照/相册）开着
     @State private var showWeb = false
-    @State private var drawerOn = Preview.on && Preview.screen == "drawer"
+    @State private var drawerOn = Preview.on && (Preview.screen == "drawer" || Preview.screen == "drawernew")
     @State private var showMeal = false
     @State private var greetOn = !(Preview.on && Preview.screen != "greet")
     // 预览 letteralert：主页直接弹来信到站
