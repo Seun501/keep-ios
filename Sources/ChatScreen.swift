@@ -53,7 +53,7 @@ struct LiveTurn {
     mutating func apply(_ ev: GatewayAPI.Event) {
         events += 1
         switch ev {
-        case .start, .voice: break   // voice 由 ChatModel 直接写进她那条气泡
+        case .start, .voice, .held: break   // voice 由 ChatModel 直接写进她那条气泡；held 由 ChatModel 弹笺
         case .thinking: break   // 思考链不显示（寻 11-19 定）
         case .tool(let name):
             finishThought()
@@ -101,6 +101,8 @@ final class ChatModel: ObservableObject {
     /// 没送到服务器的那条（09-28 寻：网差时发出去的字被吞了）：字和图退回输入框，视图接住就清掉
     struct Bounce: Equatable { let id = UUID(); let text: String; let images: [String]; var why: String? = nil }   // why：网关说了为什么退（弹一张笺）
     @Published var bounced: Bounce? = nil
+    struct Held: Equatable { let id = UUID(); let until: String }   // 额度到顶、这句先存着（12-03）：视图弹一张笺
+    @Published var held: Held? = nil
     @Published var door: Door? = nil          // 门关着＝整页只剩门页（照网页 updateDoor）
     @Published var lastError: String? = nil
     private var knockBusy = false
@@ -119,6 +121,9 @@ final class ChatModel: ObservableObject {
             conversationId = conv.id; msgs = conv.messages; renderFrom = Self.recentStart(msgs); rebuild(); loadTick += 1
             if Preview.screen == "liveview", let g = Self.gallery(msgs).last(where: { $0.live != nil }) {   // 截图：大图里的 Live 角标＋第几张（11-06）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { ImageViewer.shared.open(src: g.src, live: g.live) }
+            }
+            if Preview.screen == "heldnote" {   // 截图：额度到顶的小笺（12-03）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.held = Held(until: ISO8601DateFormatter().string(from: Date().addingTimeInterval(5400))) }
             }
             if Preview.screen == "door" {
                 let until = TimeFmt.nowIso(); _ = until
@@ -357,6 +362,7 @@ final class ChatModel: ObservableObject {
                     if case .delta = ev { startSmoother() }
                     if case .error = ev { onLiveError() }
                     if case .bounce(let m) = ev { bounceWhy = m }
+                    if case .held(let u) = ev { held = Held(until: u) }
                 }
                 PushRegistrar.diag("chat: stream closed events=\(live?.events ?? 0) finished=\(live?.finished ?? false) textLen=\(live?.items.compactMap { if case .seg(let s) = $0 { return s.text.count }; return nil }.reduce(0, +) ?? 0)")
             } catch GatewayAPI.Failure.door(let until, let note) {
@@ -694,6 +700,15 @@ struct ChatScreen: View {
             if p == .background { model.detach() }
         }
         .onChange(of: draft) { d in if !Preview.on { UserDefaults.standard.set(d, forKey: "draft.chat") } }
+        .onChange(of: model.held) { h in   // 额度到顶：这句留在对话里，刷新后网关递给克（12-03 寻：只弹笺，气泡不标）
+            guard let h else { return }
+            let at = TimeFmt.parse(h.until).map { d -> String in
+                let f = DateFormatter(); f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "M月d日 HH:mm"; return f.string(from: d)
+            }
+            alerts.push(.init(icon: "hourglass", title: "额度到顶了", en: false,
+                              msg: "这句先存着，" + (at.map { "\($0) 刷新后" } ?? "额度回来后") + "递给克，他回了推你。", kind: "held"))
+            model.held = nil
+        }
         .onChange(of: model.bounced) { b in   // 没送到的那条：字接回输入框（她已经又打了字就接在前面），图放回待发
             guard let b else { return }
             draft = draft.isEmpty ? b.text : b.text + "\n" + draft

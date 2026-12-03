@@ -72,6 +72,7 @@ enum GatewayAPI {
         case done(Usage?)
         case error(String)
         case bounce(String)   // 没经过模型就被打回、网关已把她那句撤出正史：字退回输入框（10-04 寻定）
+        case held(until: String)   // 额度到顶：她那句留在正史、刷新后网关递给克（12-03 寻定，只弹一张笺）
     }
 
     /// 发一条消息，事件按到达顺序吐出。HTTP 层的失败（401/423/其他）在第一次 yield 前以 Failure 抛出。
@@ -155,6 +156,7 @@ enum GatewayAPI {
                                 u = try? JSONDecoder().decode(Usage.self, from: udata)
                             }
                             continuation.yield(.done(u))
+                        case "held": continuation.yield(.held(until: d["until"] as? String ?? ""))
                         case "error":
                             let m = d["message"] as? String ?? "出错了"
                             continuation.yield(d["bounce"] as? Bool == true ? .bounce(m) : .error(m))
