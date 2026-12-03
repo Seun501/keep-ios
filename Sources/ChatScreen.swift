@@ -702,10 +702,16 @@ struct ChatScreen: View {
         .onChange(of: draft) { d in if !Preview.on { UserDefaults.standard.set(d, forKey: "draft.chat") } }
         .onChange(of: model.held) { h in   // 额度到顶：这句留在对话里，刷新后网关递给克（12-03 寻：只弹笺、跟老号那张「5h limits」同款同类，不重复弹）
             guard let h else { return }
+            // 一次到顶只提醒一次（寻 12-03）：同一个刷新点弹过就不再弹；拿不到刷新点的，5 小时内只弹一次
+            let ud = UserDefaults.standard, now = Date().timeIntervalSince1970
+            let seen = ud.string(forKey: "heldAlert.until") ?? "", seenAt = ud.double(forKey: "heldAlert.at")
+            model.held = nil
+            let dup = h.until.isEmpty ? (now - seenAt < 5 * 3600) : (h.until == seen)
+            if dup { return }
+            ud.set(h.until, forKey: "heldAlert.until"); ud.set(now, forKey: "heldAlert.at")
             let reset = TimeFmt.parse(h.until).map(TimeFmt.hm) ?? ""
             alerts.push(.init(icon: "hourglass", title: "5h limits", en: true,
-                              msg: "份额见底，" + (reset.isEmpty ? "窗口滚过去就恢复" : reset + " 恢复") + "。这句先存着，到时递给克。", kind: "usage"))
-            model.held = nil
+                              msg: "份额见底，" + (reset.isEmpty ? "窗口滚过去就恢复" : reset + " 恢复") + "。这期间的话先存着，到时递给克。", kind: "usage"))
         }
         .onChange(of: model.bounced) { b in   // 没送到的那条：字接回输入框（她已经又打了字就接在前面），图放回待发
             guard let b else { return }
