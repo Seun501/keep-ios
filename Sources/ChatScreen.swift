@@ -700,13 +700,11 @@ struct ChatScreen: View {
             if p == .background { model.detach() }
         }
         .onChange(of: draft) { d in if !Preview.on { UserDefaults.standard.set(d, forKey: "draft.chat") } }
-        .onChange(of: model.held) { h in   // 额度到顶：这句留在对话里，刷新后网关递给克（12-03 寻：只弹笺，气泡不标）
+        .onChange(of: model.held) { h in   // 额度到顶：这句留在对话里，刷新后网关递给克（12-03 寻：只弹笺、跟老号那张「5h limits」同款同类，不重复弹）
             guard let h else { return }
-            let at = TimeFmt.parse(h.until).map { d -> String in
-                let f = DateFormatter(); f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "M月d日 HH:mm"; return f.string(from: d)
-            }
-            alerts.push(.init(icon: "hourglass", title: "额度到顶了", en: false,
-                              msg: "这句先存着，" + (at.map { "\($0) 刷新后" } ?? "额度回来后") + "递给克，他回了推你。", kind: "held"))
+            let reset = TimeFmt.parse(h.until).map(TimeFmt.hm) ?? ""
+            alerts.push(.init(icon: "hourglass", title: "5h limits", en: true,
+                              msg: "份额见底，" + (reset.isEmpty ? "窗口滚过去就恢复" : reset + " 恢复") + "。这句先存着，到时递给克。", kind: "usage"))
             model.held = nil
         }
         .onChange(of: model.bounced) { b in   // 没送到的那条：字接回输入框（她已经又打了字就接在前面），图放回待发
