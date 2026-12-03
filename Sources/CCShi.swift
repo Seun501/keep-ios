@@ -981,14 +981,16 @@ struct CCShiSessionScreen: View {
             }
             // 到停线时发的话先攒着；开着就在额度回来时递进来叫醒这个会话，关着就跟下一句一起走（12-03 寻）
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .center) {
+                HStack(alignment: .firstTextBaseline) {
                     Text("Wake on reset").font(Theme.mono(13, weight: .semibold)).foregroundColor(Theme.text)
                     Spacer(minLength: 6)
-                    Toggle("", isOn: Binding(get: { m.meta?.wake_on_refresh == true || Preview.screen == "ccshiinfowake" },
-                                             set: { m.setWake($0) }))
-                        .labelsHidden().tint(Theme.accent).scaleEffect(0.75, anchor: .trailing).frame(height: 22)
+                    // 文字开关，同 Compact（12-03 寻：滑钮不好看）
+                    let on = m.meta?.wake_on_refresh == true || Preview.screen == "ccshiinfowake"
+                    Button { m.setWake(!on) } label: {
+                        Text(on ? "On" : "Off").font(Theme.mono(12.5, weight: .medium)).foregroundColor(on ? Theme.accent : Theme.muted)
+                    }.buttonStyle(.plain)
                 }
-                Text("Held messages send when limit resets").font(Theme.mono(11)).foregroundColor(Theme.muted).lineLimit(1)
+                Text("Held messages go out at reset").font(Theme.mono(11)).foregroundColor(Theme.muted).lineLimit(1)
             }
             VStack(spacing: 11) {
                 Rectangle().fill(Theme.dyn(0x302D27, 0xFFFFFF).opacity(0.07)).frame(height: 1)
