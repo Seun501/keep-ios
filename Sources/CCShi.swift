@@ -1145,11 +1145,12 @@ struct CCShiSessionScreen: View {
                         // 文件卡和图一排、一样高（12-04 寻：原来那排小胶囊不好看）
                         ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                             ZStack(alignment: .topTrailing) {
-                                CCFileCard(name: (f as NSString).lastPathComponent, size: CCFileCard.sizes[f])
+                                CCFileCard(name: (f as NSString).lastPathComponent)
                                 Button { files.remove(at: i) } label: {
-                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
-                                        .frame(width: 18, height: 18).background(Color.black.opacity(0.55), in: Circle())
-                                }.buttonStyle(.plain).offset(x: 4, y: -4)
+                                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 15, height: 15).background(Color.black.opacity(0.5), in: Circle())
+                                        .padding(6).contentShape(Rectangle())   // 画小、点的范围照旧
+                                }.buttonStyle(.plain).offset(x: 9, y: -9)
                             }
                         }
                         if uploading > 0 { CCFileCard(name: "", uploading: true) }
@@ -1158,12 +1159,13 @@ struct CCShiSessionScreen: View {
                                 Image(uiImage: img).resizable().scaledToFill().frame(width: 64, height: 64)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 Button { pending.remove(at: i) } label: {
-                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
-                                        .frame(width: 18, height: 18).background(Color.black.opacity(0.55), in: Circle())
-                                }.buttonStyle(.plain).offset(x: 4, y: -4)
+                                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 15, height: 15).background(Color.black.opacity(0.5), in: Circle())
+                                        .padding(6).contentShape(Rectangle())   // 画小、点的范围照旧
+                                }.buttonStyle(.plain).offset(x: 9, y: -9)
                             }
                         }
-                    }.padding(.horizontal, 2).padding(.top, 6)
+                    }.padding(.horizontal, 2).padding(.top, 4)
                 }
             }
             ZStack {
@@ -1228,7 +1230,8 @@ struct CCShiSessionScreen: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(EdgeInsets(top: 18, leading: 18, bottom: 10, trailing: 14))
+        // 有附件时顶上收紧（12-04 寻：上端留太宽）
+        .padding(EdgeInsets(top: (pending.isEmpty && files.isEmpty && uploading == 0) ? 18 : 10, leading: 18, bottom: 10, trailing: 14))
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.composer)
             .shadow(color: Color.black.opacity(0.05), radius: 5, y: 2)
             .shadow(color: Color.black.opacity(0.09), radius: 19, y: 14))
@@ -2500,9 +2503,7 @@ extension CCShiAPI {
         r.timeoutInterval = 120
         guard let (d, resp) = try? await URLSession.shared.data(for: r), (200..<300).contains((resp as? HTTPURLResponse)?.statusCode ?? 0),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
-        let p = j["path"] as? String
-        if let p { await MainActor.run { CCFileCard.sizes[p] = data.count } }
-        return p
+        return j["path"] as? String
     }
 }
 
@@ -2647,37 +2648,25 @@ enum CCMdHTML {
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done = nil }
 }
 
-/// 输入框上方的文件卡（12-04 寻照小鲸鱼）：左边文档图标，右边名字一行＋「DOCX 2.8MB」，上下压紧
+/// 输入框上方的文件卡：64 高同图，左边一块写扩展名，右边文件名两行（12-04 寻挑这版）
 struct CCFileCard: View {
     let name: String
-    var size: Int? = nil
     var uploading = false
     var body: some View {
         let ext = (name as NSString).pathExtension.uppercased()
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.text.opacity(0.06))
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.text.opacity(0.07))
                 if uploading { ProgressView().scaleEffect(0.7) }
-                else { Image(systemName: "doc.text").font(.system(size: 17, weight: .regular)).foregroundColor(Theme.muted) }
+                else { Text(ext.isEmpty ? "FILE" : String(ext.prefix(4))).font(Theme.mono(10, weight: .medium)).foregroundColor(Theme.muted) }
             }
-            .frame(width: 38, height: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(uploading ? "上传中…" : (ext.isEmpty ? name : (name as NSString).deletingPathExtension))
-                    .font(Theme.round(13.5, weight: .medium)).foregroundColor(uploading ? Theme.muted : Theme.text).lineLimit(1)
-                if !uploading {
-                    Text([ext.isEmpty ? "文件" : ext, size.map(Self.fmt) ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
-                        .font(Theme.round(11.5)).foregroundColor(Theme.muted).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: 38, height: 44)
+            Text(uploading ? "上传中…" : stem).font(Theme.round(12.5)).foregroundColor(uploading ? Theme.muted : Theme.text)
+                .lineLimit(2).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, 8).padding(.trailing, 12)
-        .frame(width: 196, height: 54)
-        .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 10)
+        .frame(width: 168, height: 64)
+        .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
-    static func fmt(_ b: Int) -> String {
-        b >= 1_000_000 ? String(format: "%.1fMB", Double(b) / 1_000_000) : b >= 1000 ? "\(b / 1000)KB" : "\(b)B"
-    }
-    /// 传上去那刻记下大小（路径 → 字节），卡片第二行用
-    @MainActor static var sizes: [String: Int] = Preview.screen == "ccshifile" ? ["给CC师读/分工.docx": 23_552, "给CC师读/数据分析报告要求.pptx": 2_770_000] : [:]
 }
