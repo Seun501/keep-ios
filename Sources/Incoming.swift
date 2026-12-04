@@ -61,7 +61,7 @@ struct IncomingBanner: View {
             .background(Capsule().fill(Theme.card)
                 .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
                 .shadow(color: Color.black.opacity(0.10), radius: 11, y: 6))
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 48)   // 名字再长也不顶格，留成一颗小胶囊（寻 12-04）
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
