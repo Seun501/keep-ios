@@ -717,7 +717,7 @@ struct CCShiSessionScreen: View {
     @State private var focused = false
     @State private var pending: [UIImage] = []
     @State private var stripPick: [(id: String, img: UIImage)] = []   // 「+」面板里勾进来的（asset 号 ↔ 那张图），× 掉就不算勾
-    @State private var files: [String] = []        // 已传进 给CC师读/ 的文件（发的时候附在话末尾告诉我）
+    @State private var files: [String] = Preview.screen == "ccshifile" ? ["给CC师读/分工.docx", "给CC师读/数据分析报告要求.pptx"] : []        // 已传进 给CC师读/ 的文件（发的时候附在话末尾告诉我）
     @State private var uploading = 0
     @State private var plusOpen = Preview.screen.hasPrefix("ccplus")   // 截图班 ccplus／ccplusplussel：「+」面板开着
     @StateObject private var clawd = ClawdModel()
@@ -1139,27 +1139,20 @@ struct CCShiSessionScreen: View {
                     Task { _ = await m.send(t) }
                 })
             }
-            if !files.isEmpty || uploading > 0 {
+            if !pending.isEmpty || !files.isEmpty || uploading > 0 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        // 文件卡和图一排、一样高（12-04 寻：原来那排小胶囊不好看）
                         ForEach(Array(files.enumerated()), id: \.offset) { i, f in
-                            HStack(spacing: 6) {
-                                Image("tool-notebook").renderingMode(.template).resizable().frame(width: 12, height: 12).foregroundColor(Theme.text)
-                                Text((f as NSString).lastPathComponent).font(Theme.round(12.5)).foregroundColor(Theme.text).lineLimit(1)
+                            ZStack(alignment: .topTrailing) {
+                                CCFileCard(name: (f as NSString).lastPathComponent)
                                 Button { files.remove(at: i) } label: {
-                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted).frame(width: 18, height: 18)
-                                }.buttonStyle(.plain)
+                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 18, height: 18).background(Color.black.opacity(0.55), in: Circle())
+                                }.buttonStyle(.plain).offset(x: 4, y: -4)
                             }
-                            .padding(.leading, 10).padding(.trailing, 4).frame(height: 28)
-                            .background(Theme.userBubble, in: Capsule())
                         }
-                        if uploading > 0 { Text("上传中…").font(Theme.round(12)).foregroundColor(Theme.muted) }
-                    }.padding(.top, 4)
-                }
-            }
-            if !pending.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                        if uploading > 0 { CCFileCard(name: "上传中…", uploading: true) }
                         ForEach(Array(pending.enumerated()), id: \.offset) { i, img in
                             ZStack(alignment: .topTrailing) {
                                 Image(uiImage: img).resizable().scaledToFill().frame(width: 64, height: 64)
@@ -2650,4 +2643,27 @@ enum CCMdHTML {
     }
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done?(urls); done = nil }
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done = nil }
+}
+
+/// 输入框上方的文件卡：64 高同图，左边一块写扩展名，右边文件名两行（12-04）
+struct CCFileCard: View {
+    let name: String
+    var uploading = false
+    var body: some View {
+        let ext = (name as NSString).pathExtension.uppercased()
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.text.opacity(0.07))
+                if uploading { ProgressView().scaleEffect(0.7) }
+                else { Text(ext.isEmpty ? "FILE" : String(ext.prefix(4))).font(Theme.mono(10, weight: .medium)).foregroundColor(Theme.muted) }
+            }
+            .frame(width: 38, height: 44)
+            Text(stem).font(Theme.round(12.5)).foregroundColor(uploading ? Theme.muted : Theme.text)
+                .lineLimit(2).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 168, height: 64)
+        .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
 }

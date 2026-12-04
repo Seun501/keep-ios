@@ -448,8 +448,8 @@ struct KnockRowView: View {
         let segs = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array((segs.isEmpty ? [text] : segs).enumerated()), id: \.offset) { _, s in
-                // 行内 md 跟克正文同一路（keNS＋RichText，*斜体* 靠 TextKit 1 倾斜），字号字重颜色照旧（寻 12-01：knock 里斜体没出）
-                RichText(attr: MD.keNS(s, size: 18, weight: .regular, color: Theme.uiKnockText))
+                // 行内 md 跟克正文同一路（keNS＋RichText，*斜体* 靠 TextKit 1 倾斜）（寻 12-01：knock 里斜体没出）
+                RichText(attr: MD.keNS(s, size: 16, weight: .regular, color: Theme.uiKnockText))   // 12-04 寻：同 CC师 页她的气泡一样大
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Theme.knockBg, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
