@@ -2661,15 +2661,15 @@ struct CCFileCard: View {
         HStack(spacing: 10) {
             ZStack {
                 if uploading { ProgressView().scaleEffect(0.7) }
-                else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent) }
+                else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 16, height: 16).foregroundColor(Theme.accent) }
             }
             .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(uploading ? "上传中…" : (ext.isEmpty ? name : (name as NSString).deletingPathExtension))
-                    .font(Theme.round(13.5, weight: .medium)).foregroundColor(uploading ? Theme.muted : Theme.text).lineLimit(1)
+                    .font(Theme.round(12.5, weight: .medium)).foregroundColor(uploading ? Theme.muted : Theme.text).lineLimit(1)
                 if !uploading {
                     Text([ext.isEmpty ? "文件" : ext, size.map(Self.fmt) ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
-                        .font(Theme.round(11.5)).foregroundColor(Theme.muted).lineLimit(1)
+                        .font(Theme.round(10.5)).foregroundColor(Theme.muted).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
