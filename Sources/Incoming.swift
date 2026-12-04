@@ -35,37 +35,32 @@ final class IncomingFiles: ObservableObject {
     func dismiss() { paths = []; err = "" }
 }
 
-/// 会话列表顶上那条：收到了什么、点一个会话带过去（12-04 寻：样子同输入框里的文件卡——白卡、陶土线条图标、小字）
+/// 收到文件的提示（12-04 寻挑 D）：会话列表页底浮起一颗白胶囊——文件名＋「点一个会话带过去」＋ ×，列表本身不动
 struct IncomingBanner: View {
     @ObservedObject var inc = IncomingFiles.shared
     var body: some View {
         if !inc.paths.isEmpty || inc.uploading > 0 || !inc.err.isEmpty {
-            HStack(spacing: 10) {
-                ZStack {
-                    if inc.uploading > 0 && inc.paths.isEmpty { ProgressView().scaleEffect(0.7) }
-                    else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent) }
+            HStack(spacing: 7) {
+                if inc.uploading > 0 && inc.paths.isEmpty { ProgressView().scaleEffect(0.6).frame(width: 15, height: 15) }
+                else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 15, height: 15).foregroundColor(Theme.accent) }
+                if !inc.paths.isEmpty {
+                    Text(inc.paths.map { ($0 as NSString).lastPathComponent }.joined(separator: "、"))
+                        .font(Theme.round(12.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
                 }
-                .frame(width: 22, height: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    if !inc.paths.isEmpty {
-                        Text(inc.paths.map { ($0 as NSString).lastPathComponent }.joined(separator: "、"))
-                            .font(Theme.round(12.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
-                    }
-                    if !inc.err.isEmpty {
-                        Text(inc.err).font(Theme.round(10.5)).foregroundColor(Theme.knockText).lineLimit(1)
-                    } else {
-                        Text(inc.uploading > 0 ? "上传中…" : "已存进 给CC师读 · 点一个会话带过去").font(Theme.round(10.5)).foregroundColor(Theme.muted).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
+                Text(!inc.err.isEmpty ? inc.err : (inc.uploading > 0 ? "上传中…" : "· 点一个会话带过去"))
+                    .font(Theme.round(12.5)).foregroundColor(inc.err.isEmpty ? Theme.muted : Theme.knockText).lineLimit(1).fixedSize()
                 if inc.uploading == 0 {
-                    Button { inc.dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted).frame(width: 22, height: 22)
+                    Button { withAnimation(.easeOut(duration: 0.2)) { inc.dismiss() } } label: {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted).frame(width: 20, height: 20)
                     }.buttonStyle(.plain)
                 }
             }
-            .padding(.leading, 14).padding(.trailing, 8).frame(height: 46)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.leading, 13).padding(.trailing, 7).frame(height: 38)
+            .background(Capsule().fill(Theme.card)
+                .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
+                .shadow(color: Color.black.opacity(0.10), radius: 11, y: 6))
+            .padding(.horizontal, 20)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 }

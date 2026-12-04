@@ -294,7 +294,6 @@ struct CCShiListScreen: View {
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8).frame(minHeight: 52)
                 OrangeScroll(name: "ccshi") {
                     LazyVStack(spacing: tinted ? 8 : 10) {
-                        IncomingBanner()
                         if !m.err.isEmpty {
                             Text(m.err).font(Theme.round(13)).foregroundColor(Theme.knockText).padding(.vertical, 20)
                         }
@@ -314,7 +313,8 @@ struct CCShiListScreen: View {
                     }
                     .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
                 }
-                // 额度一行：居中、钉在页底（寻 10-27：居中好看；同抽屉底那行）
+                // 额度一行：居中、钉在页底（寻 10-27：居中好看；同抽屉底那行）；别的 App 递来的文件浮在它上面（12-04）
+                IncomingBanner().padding(.bottom, 8)
                 Text(m.usage).font(Theme.round(12)).foregroundColor(Theme.muted)
                     .frame(maxWidth: .infinity).frame(height: 16).padding(.top, 4).padding(.bottom, 10)
             }
