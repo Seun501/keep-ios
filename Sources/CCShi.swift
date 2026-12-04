@@ -1165,7 +1165,7 @@ struct CCShiSessionScreen: View {
                                 }.buttonStyle(.plain).offset(x: 9, y: -9)
                             }
                         }
-                    }.padding(.horizontal, 2).padding(.top, 4).padding(.bottom, 8).padding(.trailing, 6)   // 给白卡的投影留地方，不然被横滑区裁出一道硬边
+                    }.padding(.horizontal, 2).padding(.top, 4)
                 }
             }
             ZStack {
@@ -2651,7 +2651,7 @@ enum CCMdHTML {
 }
 
 /// 输入框上方的文件卡（12-04 寻照小鲸鱼）：左边文档图标，右边名字一行＋「DOCX 2.8MB」，上下压紧；
-/// 底色同消息流里递来的文件卡（白卡＋软投影、陶土线条图标、不套灰块；寻：两层灰怪）
+/// 白卡不带投影、陶土线条图标、不套灰块（寻 12-04：两层灰怪、带投影又突兀）
 struct CCFileCard: View {
     let name: String
     var size: Int? = nil
@@ -2676,9 +2676,7 @@ struct CCFileCard: View {
         }
         .padding(.leading, 12).padding(.trailing, 12)
         .frame(width: 158, height: 54)   // 12-04 寻：一屏放满两张
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)
-            .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
-            .shadow(color: Color.black.opacity(0.07), radius: 8, y: 4))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))   // 寻：白卡不要投影
     }
     static func fmt(_ b: Int) -> String {
         b >= 1_000_000 ? String(format: "%.1fMB", Double(b) / 1_000_000) : b >= 1000 ? "\(b / 1000)KB" : "\(b)B"
