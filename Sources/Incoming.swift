@@ -35,32 +35,37 @@ final class IncomingFiles: ObservableObject {
     func dismiss() { paths = []; err = "" }
 }
 
-/// 会话列表顶上那条：收到了什么、点一个会话带过去
+/// 会话列表顶上那条：收到了什么、点一个会话带过去（12-04 寻：样子同输入框里的文件卡——白卡、陶土线条图标、小字）
 struct IncomingBanner: View {
     @ObservedObject var inc = IncomingFiles.shared
     var body: some View {
         if !inc.paths.isEmpty || inc.uploading > 0 || !inc.err.isEmpty {
-            HStack(alignment: .top, spacing: 8) {
-                Image("tool-notebook").renderingMode(.template).resizable().frame(width: 13, height: 13)
-                    .foregroundColor(Theme.text).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                ZStack {
+                    if inc.uploading > 0 && inc.paths.isEmpty { ProgressView().scaleEffect(0.7) }
+                    else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent) }
+                }
+                .frame(width: 22, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
                     if !inc.paths.isEmpty {
                         Text(inc.paths.map { ($0 as NSString).lastPathComponent }.joined(separator: "、"))
-                            .font(Theme.round(13)).foregroundColor(Theme.text).lineLimit(2)
-                        Text("已存进 给CC师读 · 点一个会话带过去").font(Theme.round(12)).foregroundColor(Theme.muted)
+                            .font(Theme.round(12.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
                     }
-                    if inc.uploading > 0 { Text("上传中…").font(Theme.round(12)).foregroundColor(Theme.muted) }
-                    if !inc.err.isEmpty { Text(inc.err).font(Theme.round(12)).foregroundColor(Theme.knockText) }
+                    if !inc.err.isEmpty {
+                        Text(inc.err).font(Theme.round(10.5)).foregroundColor(Theme.knockText).lineLimit(1)
+                    } else {
+                        Text(inc.uploading > 0 ? "上传中…" : "已存进 给CC师读 · 点一个会话带过去").font(Theme.round(10.5)).foregroundColor(Theme.muted).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
                 if inc.uploading == 0 {
                     Button { inc.dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.muted).frame(width: 22, height: 22)
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted).frame(width: 22, height: 22)
                     }.buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.leading, 14).padding(.trailing, 8).frame(height: 46)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
