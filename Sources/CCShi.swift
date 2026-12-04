@@ -2675,7 +2675,7 @@ struct CCFileCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.leading, 8).padding(.trailing, 12)
-        .frame(width: 196, height: 54)
+        .frame(width: 158, height: 54)   // 12-04 寻：一屏放满两张
         .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
     static func fmt(_ b: Int) -> String {
