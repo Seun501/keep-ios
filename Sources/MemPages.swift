@@ -464,7 +464,6 @@ struct DaySheet: View {
     var onClose: () -> Void
     @State private var title = ""
     @State private var day = Date()
-    @State private var pickOpen = Preview.screen == "memdaypick"
     private static let dayFmt: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月d日"; return f }()
     @State private var yearly = false
     @State private var fTitle = false
@@ -479,18 +478,19 @@ struct DaySheet: View {
                         .frame(height: 18).modifier(InputBox())
                 }
                 MemField(label: "哪天") {
-                    // 12-04 寻：系统那颗灰底日期钮丑——换成同上面输入框的一格字，点开下面摊日历
-                    VStack(alignment: .leading, spacing: 6) {
-                        Button { withAnimation(.easeOut(duration: 0.2)) { pickOpen.toggle() } } label: {
-                            Text(Self.dayFmt.string(from: day)).font(Font(Theme.uiSys(14))).foregroundColor(Theme.text)
-                                .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading).modifier(InputBox())
-                        }.buttonStyle(.plain)
-                        if pickOpen {
-                            DatePicker("", selection: $day, displayedComponents: .date).labelsHidden()
-                                .datePickerStyle(.graphical)
-                                .environment(\.locale, Locale(identifier: "zh_CN")).tint(Theme.accent)
-                                .onChange(of: day) { _ in withAnimation(.easeOut(duration: 0.2)) { pickOpen = false } }
-                        }
+                    // 12-04 寻：系统那颗灰底日期钮丑——上面摆自己的白底小字，系统钮几乎透明盖在上面接点按，弹出来的还是系统那页
+                    HStack {
+                        Text(Self.dayFmt.string(from: day)).font(Font(Theme.uiSys(14))).foregroundColor(Theme.text)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white)
+                                .shadow(color: Color.black.opacity(0.05), radius: 2, y: 1)
+                                .shadow(color: Color.black.opacity(0.06), radius: 6, y: 3))
+                            .overlay {
+                                DatePicker("", selection: $day, displayedComponents: .date).labelsHidden()
+                                    .environment(\.locale, Locale(identifier: "zh_CN")).tint(Theme.accent)
+                                    .scaleEffect(1.3).opacity(0.02)
+                            }
+                        Spacer()
                     }
                 }
                 MemField(label: "多久一次", hint: "约好的过了就不再提；每年的年年提前三天提") {
