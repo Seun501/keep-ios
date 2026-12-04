@@ -2661,7 +2661,7 @@ struct CCFileCard: View {
         HStack(spacing: 10) {
             ZStack {
                 if uploading { ProgressView().scaleEffect(0.7) }
-                else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 16, height: 16).foregroundColor(Theme.accent) }
+                else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent) }
             }
             .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 2) {
