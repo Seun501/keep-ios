@@ -985,13 +985,14 @@ struct ChatScreen: View {
                                         }
                                     }
                                     .onTapGesture { composerFocused = false; Task { ImageViewer.shared.image = await StreamImageCache.load(u) } }   // 09-21 寻：选中的图点开看大图；09-28 先收键盘，不和大图打架
-                                Button { dropPending(i) } label: {
-                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
-                                        .frame(width: 18, height: 18).background(Color.black.opacity(0.55), in: Circle())
-                                }.buttonStyle(.plain).offset(x: 4, y: -4)
+                                Button { dropPending(i) } label: {   // 12-04 寻：叉叉小一号（同 CC师），点的范围照旧
+                                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 15, height: 15).background(Color.black.opacity(0.5), in: Circle())
+                                        .padding(6).contentShape(Rectangle())
+                                }.buttonStyle(.plain).offset(x: 9, y: -9)
                             }
                         }
-                    }.padding(.horizontal, 2).padding(.top, 6)   // 给右上角的 × 留出头
+                    }.padding(.horizontal, 2).padding(.top, 4)   // 给右上角的 × 留出头
                 }
             }
             // 语音条（09-14 夜寻定）：输入框没唤起、没字的时候**长按输入行**开录，输入行原地换成音量条＋秒数（卡不变高），
@@ -1077,7 +1078,7 @@ struct ChatScreen: View {
                 .buttonStyle(.plain)   // 不用 .disabled：plain 样式会把禁用态压灰（寻验：黑钮变灰）
             }
         }
-        .padding(EdgeInsets(top: 18, leading: 18, bottom: 10, trailing: 14))   // 上面拉高一点（寻验 41）
+        .padding(EdgeInsets(top: pending.isEmpty ? 18 : 10, leading: 18, bottom: 10, trailing: 14))   // 上面拉高一点（寻验 41）；有图时收紧（寻 12-04）
         // 投影只挂在卡底那张纸上（挂整张卡会给里面的 UIKit 输入框各描一圈晕）
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.composer)
             .shadow(color: Color.black.opacity(0.05), radius: 5, y: 2)
