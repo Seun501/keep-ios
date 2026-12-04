@@ -36,20 +36,20 @@ extension TimelineItem {
         for i in from..<to {
             flush(); cur = i
             let m = msgs[i]
+            // 克主动敲她的话（knock 工具）：自由活动里、聊天回复里都浮成一张卡（12-04 寻：聊天里那张没上屏）
+            let knocks: [String] = m.role == "assistant" ? (m.toolCalls ?? []).filter { $0.shortName == "knock" }.compactMap { tc in
+                guard let a = tc.function?.arguments, let d = a.data(using: .utf8),
+                      let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                      let kc = (j["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !kc.isEmpty else { return nil }
+                return kc
+            } : []
+            let d = m.localDay
             if m.isWake {
-                // 自由活动整段不上屏；只有 knock（克主动敲她的话）浮出来。
-                if m.role == "assistant", let tcs = m.toolCalls {
-                    for tc in tcs where tc.shortName == "knock" {
-                        if let a = tc.function?.arguments, let d = a.data(using: .utf8),
-                           let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                           let kc = (j["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !kc.isEmpty {
-                            out.append(.knock(text: kc, stamp: TimeFmt.stamp(m.ts)))
-                        }
-                    }
-                }
+                // 自由活动整段不上屏；只有 knock 浮出来——日期线也跟着它走（12-04 寻：清早那张被算进了前一天）
+                if !knocks.isEmpty, !d.isEmpty, d != prevDay { out.append(.daySep(d)); prevDay = d }
+                for kc in knocks { out.append(.knock(text: kc, stamp: TimeFmt.stamp(m.ts))) }
                 continue
             }
-            let d = m.localDay
             if !d.isEmpty, d != prevDay { out.append(.daySep(d)); prevDay = d }
             if m.role == "assistant" {
                 options = Replies.split(m.content ?? "").options
@@ -58,6 +58,7 @@ extension TimelineItem {
                 if hasText || !m.cleanThinking.isEmpty || !(m.toolCalls ?? []).isEmpty {
                     out.append(.ai(index: i, msg: m, showUsage: i == lastUsageIdx))
                 }
+                for kc in knocks { out.append(.knock(text: kc, stamp: TimeFmt.stamp(m.ts))) }
             } else if m.role == "user" {
                 if m.isPing { out.append(.ping(m)) }
                 else if m.knock == true {
