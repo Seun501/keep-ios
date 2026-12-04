@@ -68,7 +68,28 @@ targets:
           - CFBundleTypeName: 文件
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.item, public.data, public.content]
+            # 只写 public.item/data 这种太宽的，分享面板常不列出来（12-04 真机没看到）——常用的具体类型逐个点名
+            LSItemContentTypes:
+              - com.adobe.pdf
+              - org.openxmlformats.wordprocessingml.document
+              - org.openxmlformats.presentationml.presentation
+              - org.openxmlformats.spreadsheetml.sheet
+              - com.microsoft.word.doc
+              - com.microsoft.powerpoint.ppt
+              - com.microsoft.excel.xls
+              - public.comma-separated-values-text
+              - public.plain-text
+              - public.text
+              - net.daringfireball.markdown
+              - public.html
+              - public.image
+              - public.movie
+              - public.audio
+              - public.zip-archive
+              - public.python-script
+              - public.data
+              - public.content
+              - public.item
         LSSupportsOpeningDocumentsInPlace: false
         UIAppFonts:
           - NotoSerifSC-Regular.otf
