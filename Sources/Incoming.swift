@@ -35,7 +35,7 @@ final class IncomingFiles: ObservableObject {
     func dismiss() { paths = []; err = "" }
 }
 
-/// 收到文件的提示（12-04 寻挑 D）：会话列表页底浮起一颗白胶囊——文件名＋「点一个会话带过去」＋ ×，列表本身不动
+/// 收到文件的提示（12-04 寻挑 D）：会话列表页底浮起一颗白胶囊——文件名＋ ×，列表本身不动
 struct IncomingBanner: View {
     @ObservedObject var inc = IncomingFiles.shared
     var body: some View {
@@ -47,8 +47,10 @@ struct IncomingBanner: View {
                     Text(inc.paths.map { ($0 as NSString).lastPathComponent }.joined(separator: "、"))
                         .font(Theme.round(12.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
                 }
-                Text(!inc.err.isEmpty ? inc.err : (inc.uploading > 0 ? "上传中…" : "· 点一个会话带过去"))
-                    .font(Theme.round(12.5)).foregroundColor(inc.err.isEmpty ? Theme.muted : Theme.knockText).lineLimit(1).fixedSize()
+                if !inc.err.isEmpty || inc.uploading > 0 {   // 平常只露文件名（12-04 寻：「点一个会话带过去」多余）；名字长就中间省略
+                    Text(!inc.err.isEmpty ? inc.err : "上传中…")
+                        .font(Theme.round(12.5)).foregroundColor(inc.err.isEmpty ? Theme.muted : Theme.knockText).lineLimit(1).fixedSize()
+                }
                 if inc.uploading == 0 {
                     Button { withAnimation(.easeOut(duration: 0.2)) { inc.dismiss() } } label: {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.muted).frame(width: 20, height: 20)
