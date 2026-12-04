@@ -488,7 +488,7 @@ struct DaySheet: View {
                             .overlay {
                                 DatePicker("", selection: $day, displayedComponents: .date).labelsHidden()
                                     .environment(\.locale, Locale(identifier: "zh_CN")).tint(Theme.accent)
-                                    .scaleEffect(1.3).colorMultiply(.clear)   // 画成全透明、点按照旧归它
+                                    .scaleEffect(1.3).colorMultiply(.clear).opacity(0.011)   // 画成全透明、点按照旧归它（0 会连点按一起关掉）
                             }
                         Spacer()
                     }
