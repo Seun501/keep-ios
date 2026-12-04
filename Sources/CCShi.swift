@@ -2650,7 +2650,8 @@ enum CCMdHTML {
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done = nil }
 }
 
-/// 输入框上方的文件卡（12-04 寻照小鲸鱼）：左边文档图标，右边名字一行＋「DOCX 2.8MB」，上下压紧
+/// 输入框上方的文件卡（12-04 寻照小鲸鱼）：左边文档图标，右边名字一行＋「DOCX 2.8MB」，上下压紧；
+/// 底色同消息流里递来的文件卡（白卡＋软投影、陶土线条图标、不套灰块；寻：两层灰怪）
 struct CCFileCard: View {
     let name: String
     var size: Int? = nil
@@ -2659,11 +2660,10 @@ struct CCFileCard: View {
         let ext = (name as NSString).pathExtension.uppercased()
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.text.opacity(0.06))
                 if uploading { ProgressView().scaleEffect(0.7) }
-                else { Image(systemName: "doc.text").font(.system(size: 17, weight: .regular)).foregroundColor(Theme.muted) }
+                else { Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent) }
             }
-            .frame(width: 38, height: 38)
+            .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(uploading ? "上传中…" : (ext.isEmpty ? name : (name as NSString).deletingPathExtension))
                     .font(Theme.round(13.5, weight: .medium)).foregroundColor(uploading ? Theme.muted : Theme.text).lineLimit(1)
@@ -2674,9 +2674,11 @@ struct CCFileCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, 8).padding(.trailing, 12)
+        .padding(.leading, 12).padding(.trailing, 12)
         .frame(width: 158, height: 54)   // 12-04 寻：一屏放满两张
-        .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)
+            .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
+            .shadow(color: Color.black.opacity(0.07), radius: 8, y: 4))
     }
     static func fmt(_ b: Int) -> String {
         b >= 1_000_000 ? String(format: "%.1fMB", Double(b) / 1_000_000) : b >= 1000 ? "\(b / 1000)KB" : "\(b)B"

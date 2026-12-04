@@ -512,7 +512,7 @@ struct MemScreen: View {
     @State private var tab: String = {
         switch Preview.on ? Preview.screen : "" {
         case "memword", "memedit": return "word"
-        case "memday", "memdayadd", "memrecent": return "day"
+        case "memday", "memdayadd", "memdaypick", "memrecent": return "day"
         case "membk", "membkopen", "membkmon", "membkq": return "bk"
         case "memmf", "memmfdoc", "memmfpeek", "memchanges": return "mf"
         case "mem", "askpick": return "inj"
@@ -588,7 +588,7 @@ struct MemScreen: View {
             if Preview.on && Preview.screen == "memedit", let g = wm.data?.groups.first, let s = g.sections.first, let it = s.items.first {
                 wordEdit = WordDraft(file: g.file, section: s.title, names: it.names.joined(separator: " / "), desc: it.desc, old: (g.file, it.line))
             }
-            if Preview.on && Preview.screen == "memdayadd" { dayAdd = true }
+            if Preview.on && (Preview.screen == "memdayadd" || Preview.screen == "memdaypick") { dayAdd = true }
         }
     }
     /// 注入栏（样式稿 ①）：问寻栏在最上；卡片一样高，只有名字和字数，点开才展开全文；工具分「完全注入」「折叠」两段

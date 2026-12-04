@@ -525,7 +525,7 @@ struct ChatScreen: View {
         case "board", "boardpop", "boardreply", "letters", "letterread", "lettercompose", "seal", "sealdate", "lockpop", "lockerr": return [.board(openLetter: nil)]
         case "books", "booksup": return [.books]
         case "album", "albumbook", "albumlb", "albumlive": return [.album]
-        case "mem", "askpick", "memword", "memday", "memedit", "memdayadd", "membk", "membkopen", "membkmon", "membkq", "memmf", "memmfdoc", "memmfpeek", "memrecent", "memchanges": return [.mem]   // askpick：问寻栏选中「不是」并写了补充（10-03）；mem*：记忆页三栏（10-04）
+        case "mem", "askpick", "memword", "memday", "memedit", "memdayadd", "memdaypick", "membk", "membkopen", "membkmon", "membkq", "memmf", "memmfdoc", "memmfpeek", "memrecent", "memchanges": return [.mem]   // askpick：问寻栏选中「不是」并写了补充（10-03）；mem*：记忆页三栏（10-04）
         case "places", "tripsheet": return [.places]
         case "ccshi", "ccshiswipe", "ccshirename", "ccshiincoming": return [.ccshi]
         case "ccshisess", "ccshitools", "ccshirun", "ccshitop", "ccshiinfo", "ccshiinfohit", "ccshimodel", "ccshiask", "ccshimd", "ccshimdtop", "ccshimddark", "ccshimdagent", "ccshiquota", "ccshiquotahit", "ccshiheld", "ccshiinfowake", "ccshisessdbg", "ccshifile": return [.ccshi, .ccshiSession("p1")]
