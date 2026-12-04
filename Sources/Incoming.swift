@@ -69,5 +69,5 @@ struct IncomingBanner: View {
 
 extension IncomingFiles {
     /// 截图班 ccshiincoming：列表顶上挂一条假的
-    func previewFill() { if paths.isEmpty { paths = ["给CC师读/大数据审计2026小组作业要求与评分细则（第二版）.docx"]   // 长名字：看中间省略和不顶格 } }
+    func previewFill() { if paths.isEmpty { paths = ["给CC师读/大数据审计2026小组作业要求与评分细则（第二版）.docx"] } }   // 长名字：看中间省略和不顶格
 }
