@@ -63,6 +63,13 @@ targets:
         # 09-09 寻定「克能实时查健康」：网关发静默推送把 Keep 叫醒读一份快照——没有这键静默推送不送到
         UIBackgroundModes:
           - remote-notification
+        # 12-04 寻定：微信/QQ「用其他应用打开」里出现 Keep——收任何文件，拷进 Inbox 后传到 给CC师读/（Incoming.swift）
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 文件
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.item, public.data, public.content]
+        LSSupportsOpeningDocumentsInPlace: false
         UIAppFonts:
           - NotoSerifSC-Regular.otf
           - NotoSerifSC-Medium.otf

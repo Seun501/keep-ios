@@ -527,7 +527,7 @@ struct ChatScreen: View {
         case "album", "albumbook", "albumlb", "albumlive": return [.album]
         case "mem", "askpick", "memword", "memday", "memedit", "memdayadd", "membk", "membkopen", "membkmon", "membkq", "memmf", "memmfdoc", "memmfpeek", "memrecent", "memchanges": return [.mem]   // askpick：问寻栏选中「不是」并写了补充（10-03）；mem*：记忆页三栏（10-04）
         case "places", "tripsheet": return [.places]
-        case "ccshi", "ccshiswipe", "ccshirename": return [.ccshi]
+        case "ccshi", "ccshiswipe", "ccshirename", "ccshiincoming": return [.ccshi]
         case "ccshisess", "ccshitools", "ccshirun", "ccshitop", "ccshiinfo", "ccshiinfohit", "ccshimodel", "ccshiask", "ccshimd", "ccshimdtop", "ccshimddark", "ccshimdagent", "ccshiquota", "ccshiquotahit", "ccshiheld", "ccshiinfowake", "ccshisessdbg": return [.ccshi, .ccshiSession("p1")]
         case "ccshifiles": return [.ccshi, .ccshiFiles(""), .ccshiFiles("项目")]
         case "arch": return [.arch(day: "2026-09-02", q: nil, no: nil)]

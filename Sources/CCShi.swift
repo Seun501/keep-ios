@@ -294,6 +294,7 @@ struct CCShiListScreen: View {
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8).frame(minHeight: 52)
                 OrangeScroll(name: "ccshi") {
                     LazyVStack(spacing: tinted ? 8 : 10) {
+                        IncomingBanner()
                         if !m.err.isEmpty {
                             Text(m.err).font(Theme.round(13)).foregroundColor(Theme.knockText).padding(.vertical, 20)
                         }
@@ -320,6 +321,7 @@ struct CCShiListScreen: View {
         }
         .background(EdgeSwipe(onBack: onBack))
         .task { await m.load() }
+        .onAppear { if Preview.screen == "ccshiincoming" { IncomingFiles.shared.previewFill() } }
         .onReceive(tick) { _ in if !Preview.on { Task { await m.load() } } }
         .onReceive(NotificationCenter.default.publisher(for: .ccshiRead)) { n in
             if let id = n.object as? String, let i = m.sessions.firstIndex(where: { $0.id == id }), (m.sessions[i].unread ?? 0) > 0 { m.sessions[i].unread = 0 }
@@ -885,6 +887,7 @@ struct CCShiSessionScreen: View {
             }
         }
         .onAppear { let model = m; model.onNew = { [weak model] in model?.markRead() }; model.start(); Self.openID = m.id }
+        .onAppear { files += IncomingFiles.shared.take() }   // 别的 App 递来的文件带进输入框（12-04）
         .onDisappear { m.markRead(); m.stopStream(); if Self.openID == m.id { Self.openID = nil } }
         .onChange(of: phase) { p in if p == .active { m.start() } }
         // 「+」面板开着时点输入框不收面板，点消息区空白才收（11-24 寻）

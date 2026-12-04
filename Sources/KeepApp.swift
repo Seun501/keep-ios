@@ -14,6 +14,7 @@ struct KeepApp: App {
 
     var body: some Scene {
         WindowGroup {
+            Group {
             if token != nil && UIDevice.isPad {
                 HostBox(content: CCShiPadRoot()).ignoresSafeArea()   // iPad 只用 CC师（11-24 寻定）
             } else if token != nil {
@@ -34,6 +35,9 @@ struct KeepApp: App {
                     PhoneLink.shared.sendToken()   // 票传给手表
                 }
             }
+            }
+            // 微信/QQ「用其他应用打开 → Keep」（12-04 寻定）：存进 给CC师读/，跳 CC师 挑会话
+            .onOpenURL { u in if token != nil { IncomingFiles.shared.receive(u) } }
         }
     }
 }
