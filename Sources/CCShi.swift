@@ -2675,8 +2675,8 @@ struct CCFileCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.leading, 12).padding(.trailing, 12)
-        .frame(width: 158, height: 46)   // 12-04 寻：一屏放满两张；上下再收窄
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))   // 寻：白卡不要投影
+        .frame(width: 158, height: 54)   // 12-04 寻：一屏放满两张（试过 46，真机看还是 54 好）
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))   // 寻：白卡不要投影
     }
     static func fmt(_ b: Int) -> String {
         b >= 1_000_000 ? String(format: "%.1fMB", Double(b) / 1_000_000) : b >= 1000 ? "\(b / 1000)KB" : "\(b)B"
