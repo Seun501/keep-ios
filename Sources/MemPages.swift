@@ -478,7 +478,7 @@ struct DaySheet: View {
                         .frame(height: 18).modifier(InputBox())
                 }
                 MemField(label: "哪天") {
-                    // 12-04 寻：系统那颗灰底日期钮丑——上面摆自己的白底小字，系统钮几乎透明盖在上面接点按，弹出来的还是系统那页
+                    // 12-04 寻：系统那颗灰底日期钮丑——上面摆自己的白底小字，系统钮透明盖在上面接点按，弹出来的还是系统那页
                     HStack {
                         Text(Self.dayFmt.string(from: day)).font(Font(Theme.uiSys(14))).foregroundColor(Theme.text)
                             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -488,7 +488,7 @@ struct DaySheet: View {
                             .overlay {
                                 DatePicker("", selection: $day, displayedComponents: .date).labelsHidden()
                                     .environment(\.locale, Locale(identifier: "zh_CN")).tint(Theme.accent)
-                                    .scaleEffect(1.3).opacity(0.02)
+                                    .scaleEffect(1.3).colorMultiply(.clear)   // 画成全透明、点按照旧归它
                             }
                         Spacer()
                     }
