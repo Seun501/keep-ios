@@ -1165,7 +1165,7 @@ struct CCShiSessionScreen: View {
                                 }.buttonStyle(.plain).offset(x: 9, y: -9)
                             }
                         }
-                    }.padding(.horizontal, 2).padding(.top, 4)
+                    }.padding(.horizontal, 2).padding(.top, 4).padding(.bottom, 8).padding(.trailing, 6)   // 给白卡的投影留地方，不然被横滑区裁出一道硬边
                 }
             }
             ZStack {
