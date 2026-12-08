@@ -616,7 +616,7 @@ struct CCBadge: View {
                 }
             }
         }
-        if Preview.screen == "ccshifiles" {   // 截图班：文件汇总多摆几份
+        if Preview.screen == "ccshidocs" {   // 截图班：文件汇总多摆几份
             for (i, x) in [("pdf", "计量第五章讲义.pdf", ""), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", ""), ("text", "分工.txt", ""), ("pdf", "大数据审计评分细则.pdf", ""), ("html", "文件汇总设计.html", "")].enumerated() {
                 var e = CCEvent(seq: 900 + i, kind: "show"); e.ts = "2026-12-0\(7 + i)T2\(i):1\(i):00+08:00"; e.file = "x"; e.type = x.0; e.name = x.1; e.title = x.2
                 events.append(e)
@@ -726,6 +726,10 @@ struct CCShiSessionScreen: View {
     @State private var files: [String] = Preview.screen == "ccshifile" ? ["给CC师读/分工.docx", "给CC师读/数据分析报告要求.pptx"] : []        // 已传进 给CC师读/ 的文件（发的时候附在话末尾告诉我）
     @State private var uploading = 0
     @State private var plusOpen = Preview.screen.hasPrefix("ccplus")   // 截图班 ccplus／ccplusplussel：「+」面板开着
+    private func tapPlus() {
+        focused = false
+        withAnimation(.plusPanel) { plusOpen.toggle() }
+    }
     @StateObject private var clawd = ClawdModel()
     @State private var holdStarted = false
     @State private var webDoc: CCWebDoc? = nil
@@ -902,6 +906,11 @@ struct CCShiSessionScreen: View {
             }
         }
         .onAppear {
+            if Preview.on && Preview.screen == "ccshimotion" {   // 12-09 截图班录屏：同克那页 plusmotion
+                let steps: [(Double, () -> Void)] = [(1, { focused = true }), (3, { tapPlus() }), (5, { focused = true }),
+                                                     (7, { focused = false }), (9, { tapPlus() }), (11, { withAnimation(.plusPanel) { plusOpen = false } })]
+                for (t, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+            }
             if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { infoOpen = true; modelOpen = Preview.screen == "ccshimodel" }
             }
@@ -939,7 +948,7 @@ struct CCShiSessionScreen: View {
         return a.isEmpty ? CCFmt.modelShort(m.meta?.model_actual) : a
     }
     @State private var infoOpen = false
-    @State private var filesOpen = Preview.screen == "ccshifiles"   // 点会话名：这个窗口递过的文件（12-09 寻）
+    @State private var filesOpen = Preview.screen == "ccshidocs"   // 点会话名：这个窗口递过的文件（12-09 寻）
     @State private var usage: CCUsage? = nil
     private var ctxMax: Int { max(1, m.meta?.ctx_max ?? 200_000) }
     private var header: some View {
@@ -1221,10 +1230,7 @@ struct CCShiSessionScreen: View {
             }
             .padding(.top, 2).padding(.bottom, 4)
             HStack(spacing: 8) {
-                Button {
-                    focused = false
-                    withAnimation(.plusPanel) { plusOpen.toggle() }
-                } label: {
+                Button { tapPlus() } label: {
                     Image("plus").renderingMode(.template).resizable().frame(width: 17, height: 17).foregroundColor(Theme.text)
                         .rotationEffect(.degrees(plusOpen ? 45 : 0))   // 开着时转成 ×，再点收起
                         .frame(width: 36, height: 36).background(Theme.attachBg, in: Circle())

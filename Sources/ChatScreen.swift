@@ -528,7 +528,7 @@ struct ChatScreen: View {
         case "mem", "askpick", "memword", "memday", "memedit", "memdayadd", "memdaypick", "membk", "membkopen", "membkmon", "membkq", "memmf", "memmfdoc", "memmfpeek", "memrecent", "memchanges": return [.mem]   // askpick：问寻栏选中「不是」并写了补充（10-03）；mem*：记忆页三栏（10-04）
         case "places", "tripsheet": return [.places]
         case "ccshi", "ccshiswipe", "ccshirename", "ccshiincoming": return [.ccshi]
-        case "ccshisess", "ccshitools", "ccshirun", "ccshitop", "ccshiinfo", "ccshiinfohit", "ccshimodel", "ccshiask", "ccshimd", "ccshimdtop", "ccshimddark", "ccshimdagent", "ccshiquota", "ccshiquotahit", "ccshiheld", "ccshiinfowake", "ccshisessdbg", "ccshifile", "ccshifiles": return [.ccshi, .ccshiSession("p1")]
+        case "ccshisess", "ccshitools", "ccshirun", "ccshitop", "ccshiinfo", "ccshiinfohit", "ccshimodel", "ccshiask", "ccshimd", "ccshimdtop", "ccshimddark", "ccshimdagent", "ccshiquota", "ccshiquotahit", "ccshiheld", "ccshiinfowake", "ccshisessdbg", "ccshifile", "ccshidocs", "ccshimotion": return [.ccshi, .ccshiSession("p1")]
         case "ccshifiles": return [.ccshi, .ccshiFiles(""), .ccshiFiles("项目")]
         case "arch": return [.arch(day: "2026-09-02", q: nil, no: nil)]
         case "archhits": return [.arch(day: nil, q: "克", no: nil)]   // 检索命中页（像素字名字标签，09-15）
@@ -682,6 +682,11 @@ struct ChatScreen: View {
                     draft = "今天雨停得早，我想去门口那棵树下坐一会儿"
                     voiceDraft = VoiceDraft(file: FileManager.default.temporaryDirectory.appendingPathComponent("x.m4a"), dur: 6, orig: draft)
                 }
+            case "plusmotion":   // 12-09 截图班录屏：键盘开着点「+」→ 点输入框 → 收键盘 → 单开面板 → 点空白收，每步隔 2 秒
+                draft = "试试看"
+                let steps: [(Double, () -> Void)] = [(1, { composerFocused = true }), (3, { tapPlus() }), (5, { composerFocused = true }),
+                                                     (7, { composerFocused = false }), (9, { tapPlus() }), (11, { withAnimation(.plusPanel) { plusOpen = false } })]
+                for (t, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
             case "plusmenu":   // 「+」弹窗开着（拍照/相册）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { plusOpen = true }
             case "picker":     // 选图半屏抽屉升起来（模拟器自带几张样片；「album」这个名已归相册页）
@@ -1034,10 +1039,7 @@ struct ChatScreen: View {
                 // 二回：系统菜单（Menu）宽度定死 250，两个短词右边空一大截、改不了；popover 气泡寻嫌不好看——
                 // 照系统菜单的样子自己画一块（圆角 13、毛玻璃、44 高一行、字左图标右、细线分隔、无箭头），只把宽收到内容宽，
                 // 挂在「+」正上方（锚点走 anchorPreference，overlay 画在最外层，不被输入卡裁）
-                Button {
-                    composerFocused = false
-                    withAnimation(.plusPanel) { plusOpen.toggle() }
-                } label: {
+                Button { tapPlus() } label: {
                     Image("plus").renderingMode(.template).resizable().frame(width: 17, height: 17).foregroundColor(Theme.text)
                         .rotationEffect(.degrees(plusOpen ? 45 : 0))   // 开着时转成 ×，再点收起（11-24）
                         .frame(width: 36, height: 36).background(Theme.attachBg, in: Circle())
@@ -1103,6 +1105,10 @@ struct ChatScreen: View {
         liveOn.remove(u); pendingOrig[u] = nil; pending.remove(at: i)
     }
     enum PlusAction { case camera, album }
+    private func tapPlus() {
+        composerFocused = false
+        withAnimation(.plusPanel) { plusOpen.toggle() }
+    }
     /// 「+」面板（11-24 寻定学小鲸鱼，替掉 09-21 那块小菜单）：输入卡下面一排最近照片（勾了「添加 n 张」）＋拍照／相册两格
     private var attachPanel: some View {
         AttachPanel(max: 4 - pending.count, live: true,
