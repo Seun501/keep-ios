@@ -13,9 +13,10 @@ enum Preview {
 
 #if canImport(UIKit)
 import UIKit
+import SwiftUI
 
 /// 截图班录动画的量尺（12-09，只在 *motion 预览页起）：每一帧记输入框在屏上「正画着」的位置（逐层取 presentation，
-/// 不是动画终点）和键盘起落通知，13.5 秒后写进 App 的 Documents/motion.txt，打包机取回来给我看曲线单不单调。
+/// 不是动画终点）和键盘起落通知，22 秒后写进 App 的 Documents/motion.txt，打包机取回来给我看曲线单不单调。
 @MainActor
 final class MotionProbe: NSObject {
     static let shared = MotionProbe()
@@ -24,6 +25,7 @@ final class MotionProbe: NSObject {
     private var rows: [String] = []
     private var lastY: CGFloat = -1
 
+    weak var anchor: UIView?   // 输入卡背景里的锚点（ProbeAnchor）；SwiftUI 输入框底下不一定是 UITextView，直接盯它
     func start() {
         guard link == nil else { return }
         t0 = CACurrentMediaTime()
@@ -38,16 +40,12 @@ final class MotionProbe: NSObject {
         let l = CADisplayLink(target: self, selector: #selector(tick))
         l.add(to: .main, forMode: .common)
         link = l
-        DispatchQueue.main.asyncAfter(deadline: .now() + 13.5) { [weak self] in self?.dump() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 22) { [weak self] in self?.dump() }
     }
     func mark(_ s: String) { rows.append(String(format: "%.3f # ", CACurrentMediaTime() - t0) + s) }
 
-    private weak var tv: UIView?
     @objc private func tick() {
-        if tv?.window == nil {   // 找一次就记住（每帧扫整棵视图树太重，会拖慢被量的动画）
-            guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
-            tv = Self.input(in: w)
-        }
+        let tv = anchor
         guard let tv else { return }
         var y: CGFloat = 0
         var l: CALayer? = tv.layer
@@ -76,5 +74,15 @@ final class MotionProbe: NSObject {
         try? rows.joined(separator: "\n").write(to: u, atomically: true, encoding: .utf8)
         NSLog("[motion] wrote %d rows", rows.count)
     }
+}
+
+/// 量尺锚点：挂在输入卡背景里，只在预览模式出现
+struct ProbeAnchor: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(); v.isUserInteractionEnabled = false
+        MotionProbe.shared.anchor = v
+        return v
+    }
+    func updateUIView(_ v: UIView, context: Context) {}
 }
 #endif

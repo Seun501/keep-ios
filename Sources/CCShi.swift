@@ -867,7 +867,7 @@ struct CCShiSessionScreen: View {
                 if !m.err.isEmpty && !(m.running && m.live != nil) {   // 干活时断线由转星那行变红表示（同 Claude Code），这行只在闲着时出
                     Text(m.err).font(Theme.round(12)).foregroundColor(Theme.knockText).padding(.bottom, 4)
                 }
-                composer.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
+                composer.background { if Preview.on { ProbeAnchor() } }.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
             }
             } panel: { attachPanel($0).frame(maxWidth: readWidth).frame(maxWidth: .infinity) }   // 「+」面板在输入卡下面的底座里（12-09）
         }
@@ -909,8 +909,8 @@ struct CCShiSessionScreen: View {
         .onAppear {
             if Preview.on && Preview.screen == "ccshimotion" {   // 12-09 截图班录屏：同克那页 plusmotion
                 MotionProbe.shared.start()
-                let steps: [(Double, String, () -> Void)] = [(1, "focus", { focused = true }), (3, "plus", { tapPlus() }), (5, "focus", { focused = true }),
-                                                             (7, "blur", { focused = false }), (9, "plus", { tapPlus() }), (11, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
+                let steps: [(Double, String, () -> Void)] = [(6, "focus", { focused = true }), (8.5, "plus", { tapPlus() }), (11, "focus", { focused = true }),
+                                                             (13.5, "blur", { focused = false }), (16, "plus", { tapPlus() }), (18.5, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
                 for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
             }
             if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {

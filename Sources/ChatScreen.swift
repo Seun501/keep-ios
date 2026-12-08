@@ -618,7 +618,7 @@ struct ChatScreen: View {
                 .coordinateSpace(name: "clawdZone")
                 .simultaneousGesture(TapGesture().onEnded { clawd.touched() })
             }
-            composer
+            composer.background { if Preview.on { ProbeAnchor() } }
         }
         } panel: { attachPanel($0) }   // 「+」面板在输入卡下面的底座里（12-09）
         .background(Theme.bg.ignoresSafeArea())
@@ -688,8 +688,8 @@ struct ChatScreen: View {
             case "plusmotion":   // 12-09 截图班录屏：键盘开着点「+」→ 点输入框 → 收键盘 → 单开面板 → 点空白收，每步隔 2 秒
                 draft = "试试看"
                 MotionProbe.shared.start()
-                let steps: [(Double, String, () -> Void)] = [(1, "focus", { composerFocused = true }), (3, "plus", { tapPlus() }), (5, "focus", { composerFocused = true }),
-                                                             (7, "blur", { composerFocused = false }), (9, "plus", { tapPlus() }), (11, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
+                let steps: [(Double, String, () -> Void)] = [(6, "focus", { composerFocused = true }), (8.5, "plus", { tapPlus() }), (11, "focus", { composerFocused = true }),
+                                                             (13.5, "blur", { composerFocused = false }), (16, "plus", { tapPlus() }), (18.5, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
                 for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
             case "plusmenu":   // 「+」弹窗开着（拍照/相册）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { plusOpen = true }
