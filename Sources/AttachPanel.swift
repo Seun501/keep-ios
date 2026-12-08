@@ -72,6 +72,46 @@ extension Animation {
     static let plusPanel = Animation.easeOut(duration: 0.3)
 }
 
+/// 输入卡下面的底座（12-09 寻：键盘和面板互换时输入框先冲后落、单开合也生硬）。
+/// 底座高＝键盘露出的高与面板高取大的（iPad 面板叠在键盘上，两者相加）：键盘开着点「+」，面板先在键盘后面铺好，
+/// 键盘落下时底座跟着键盘缩到面板高；面板开着点输入框，键盘升上来盖住面板，起完再由页面把面板收掉（keyboardDidShow，不带动画）。
+/// 输入框只往一个方向走，不看两边谁先动。面板常驻在底座里、收着时裁成 0 高，单开合是整块从底边滑上滑下。
+/// 键盘高读外层 GeometryReader 的底部安全区（它忽略键盘区，读数在键盘那一拍里更新，跟键盘同一条曲线）。
+struct KeyboardDock<Page: View, Panel: View>: View {
+    var open: Bool
+    var stack = UIDevice.isPad
+    @ViewBuilder var page: () -> Page
+    @ViewBuilder var panel: (_ active: Bool) -> Panel
+    @State private var panelH: CGFloat = 206          // 照片一排 104＋格子 76＋留白；量到真高就换
+    @State private var rest: CGFloat? = nil           // 键盘收着时的底部安全区读数（键盘露出＝读数减它）
+    @State private var opened = false                 // 开过一次：相册读过了，之后一直 active
+
+    var body: some View {
+        GeometryReader { g in
+            let read = g.safeAreaInsets.bottom
+            let kb = max(0, read - (rest ?? read))
+            let dock = stack ? kb + (open ? panelH : 0) : max(kb, open ? panelH : 0)
+            VStack(spacing: 0) {
+                page()
+                Color.clear.frame(height: dock)
+                    .overlay(alignment: .top) {
+                        panel(open || opened)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background(GeometryReader { p in
+                                Color.clear.onAppear { panelH = p.size.height }.onChange(of: p.size.height) { panelH = $0 }
+                            })
+                            .allowsHitTesting(open)
+                    }
+                    .clipped()
+            }
+            .onAppear { rest = min(rest ?? read, read) }
+            .onChange(of: read) { r in rest = min(rest ?? r, r) }   // 键盘只会让读数变大：见过的最小值就是收着时的
+        }
+        .ignoresSafeArea(.keyboard)
+        .onChange(of: open) { if $0 { opened = true } }
+    }
+}
+
 /// 「+」的点击区：打字时只认上半截（11-27 寻：键盘候选字就在「+」正下方，选字老按到「+」）。
 /// 上沿不往外扩（再往上是输入的字，选字别又按到「+」），只左右各让一点
 struct PlusHit: Shape {
@@ -90,6 +130,7 @@ struct AttachPanel: View {
     var onFile: (() -> Void)? = nil           // CC师 页才有「文件」
     var onPick: (String, PhotoPickerBridge.Picked) -> Void
     var onUnpick: (String) -> Void
+    var active = true                         // 底座里常驻、收着时为 false：真打开了才读相册（第一次会问权限）
     @ObservedObject private var lib = RecentPhotos.shared
     @State private var loading: Set<String> = []                                              // 勾了还在取原图的
     @State private var demo: Set<String> = Preview.screen.hasSuffix("plussel") ? ["p0", "p1"] : []   // 截图班的假勾
@@ -104,7 +145,8 @@ struct AttachPanel: View {
             }
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 10)
-        .onAppear { lib.load() }
+        .onAppear { if active { lib.load() } }
+        .onChange(of: active) { if $0 { lib.load() } }
     }
 
     @ViewBuilder private var strip: some View {

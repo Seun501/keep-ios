@@ -757,6 +757,7 @@ struct CCShiSessionScreen: View {
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
+            KeyboardDock(open: plusOpen) {
             VStack(spacing: 0) {
                 PadHeaderEdge { header }.zIndex(2)   // iPad：顶栏顶满会话栏右边，跟着一起滑（11-24 寻）；zIndex：顶栏里的 Clawd 画框超出顶栏，别被消息流盖住
                 ZStack(alignment: .bottom) {
@@ -867,11 +868,11 @@ struct CCShiSessionScreen: View {
                     Text(m.err).font(Theme.round(12)).foregroundColor(Theme.knockText).padding(.bottom, 4)
                 }
                 composer.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
-                if plusOpen { attachPanel.frame(maxWidth: readWidth).frame(maxWidth: .infinity) }
             }
+            } panel: { attachPanel($0).frame(maxWidth: readWidth).frame(maxWidth: .infinity) }   // 「+」面板在输入卡下面的底座里（12-09）
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in   // 手机屏小：键盘起来就收「+」面板，跟键盘同一拍同曲线（寻 11-25：先收面板再起键盘，输入框先掉后弹）；iPad 不收
-            if plusOpen && !UIDevice.isPad { withAnimation(.plusPanel) { plusOpen = false } }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in   // 键盘升完（已盖住面板）再收，不带动画；iPad 不收（12-09）
+            if plusOpen && !UIDevice.isPad { plusOpen = false }
         }
         .onChange(of: plusOpen) { _ in ScrollObserver.panelMoved("ccsess") }   // 开合面板：原本在底就跟着钉底（11-28 寻）
         .background { if showBack { EdgeSwipe(onBack: onBack) } }   // iPad 分栏没有返回：左边缘留给拉会话栏
@@ -1275,7 +1276,7 @@ struct CCShiSessionScreen: View {
     }
 
     /// 「+」面板（11-24 寻定学小鲸鱼）：输入卡下面一排最近照片＋拍照／相册／文件
-    private var attachPanel: some View {
+    private func attachPanel(_ active: Bool) -> some View {
         AttachPanel(max: 4 - pending.count, live: false,
                     selected: stripPick.filter { p in pending.contains { $0 === p.img } }.map(\.id),
                     onCamera: {
@@ -1307,8 +1308,7 @@ struct CCShiSessionScreen: View {
                     onUnpick: { id in
                         if let e = stripPick.first(where: { $0.id == id }) { pending.removeAll { $0 === e.img } }
                         stripPick.removeAll { $0.id == id }
-                    })
-        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))   // 收起只淡出：键盘顶上来时不和它对着滑
+                    }, active: active)
     }
 
     @State private var bgOpen = false
