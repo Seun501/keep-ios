@@ -37,14 +37,17 @@ final class MotionProbe: NSObject {
                 Task { @MainActor in self?.mark(String(format: "%@ endY=%.0f h=%.0f dur=%.2f", name, f.minY, f.height, d)) }
             }
         }
-        let l = CADisplayLink(target: self, selector: #selector(tick))
+        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
         l.add(to: .main, forMode: .common)
         link = l
         DispatchQueue.main.asyncAfter(deadline: .now() + 22) { [weak self] in self?.dump() }
     }
     func mark(_ s: String) { rows.append(String(format: "%.3f # ", CACurrentMediaTime() - t0) + s) }
 
-    @objc private func tick() {
+    private var lastTick: CFTimeInterval = 0
+    @objc private func tick(_ l: CADisplayLink) {
+        if lastTick > 0, l.timestamp - lastTick > 0.034 { rows.append(String(format: "%.3f gap=%.0fms", CACurrentMediaTime() - t0, (l.timestamp - lastTick) * 1000)) }   // 掉帧：主线程被卡住
+        lastTick = l.timestamp
         let tv = anchor
         guard let tv else { return }
         var y: CGFloat = 0
