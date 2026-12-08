@@ -108,6 +108,9 @@ struct KeyboardDock<Page: View, Panel: View>: View {
                     }
                     .clipped()
             }
+            // 推进来的页外层挂着 .transaction { animation = nil }（切页瞬间、寻定），页里的 withAnimation 全被清掉——CC师 页面板开合一帧跳到位就是它（12-09 量尺）。
+            // 这里离得更近，只给「面板开合」把曲线补回来；键盘起落那种变化 open 不变，不受影响
+            .animation(.plusPanel, value: open)
             .onAppear { curH = h; full = h }
             // 键盘收着时页面高的小变化（推页、顶栏长出一行）跟着记；键盘起落那种大变化不记，收完键盘再对一次
             .onChange(of: h) { v in curH = v; if !kbVisible && abs(v - full) < 120 { full = v } }
