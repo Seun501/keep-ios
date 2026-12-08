@@ -99,7 +99,7 @@ jobs:
           SCREENS="${{ github.event.inputs.screens }}"; [ -z "$SCREENS" ] && SCREENS="chat drawer board boardpop boardreply greet"
           for SCREEN in $SCREENS; do
             # 名字带 motion 的页（12-09）：App 自己按时间表点「+」和输入框，这里整段录屏 24 秒带回来拆帧看动画
-            if [[ "$SCREEN" == *motion ]]; then
+            if [[ "$SCREEN" == *motion* ]]; then
               xcrun simctl io "$UDID" recordVideo --codec=h264 --force "artifacts/$SCREEN.mov" & REC=$!
               sleep 2
               SIMCTL_CHILD_KEEP_PREVIEW=1 SIMCTL_CHILD_KEEP_SCREEN=$SCREEN xcrun simctl launch --terminate-running-process "$UDID" cn.seunk.keep
