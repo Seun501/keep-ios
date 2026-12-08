@@ -687,9 +687,10 @@ struct ChatScreen: View {
                 }
             case "plusmotion":   // 12-09 截图班录屏：键盘开着点「+」→ 点输入框 → 收键盘 → 单开面板 → 点空白收，每步隔 2 秒
                 draft = "试试看"
-                let steps: [(Double, () -> Void)] = [(1, { composerFocused = true }), (3, { tapPlus() }), (5, { composerFocused = true }),
-                                                     (7, { composerFocused = false }), (9, { tapPlus() }), (11, { withAnimation(.plusPanel) { plusOpen = false } })]
-                for (t, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+                MotionProbe.shared.start()
+                let steps: [(Double, String, () -> Void)] = [(1, "focus", { composerFocused = true }), (3, "plus", { tapPlus() }), (5, "focus", { composerFocused = true }),
+                                                             (7, "blur", { composerFocused = false }), (9, "plus", { tapPlus() }), (11, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
+                for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
             case "plusmenu":   // 「+」弹窗开着（拍照/相册）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { plusOpen = true }
             case "picker":     // 选图半屏抽屉升起来（模拟器自带几张样片；「album」这个名已归相册页）

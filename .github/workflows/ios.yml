@@ -82,6 +82,9 @@ jobs:
           [ -z "$UDID" ] && UDID=$(xcrun simctl list devices available | grep -E "^ +$SIM_NAME" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\) \(.*/\1/')
           xcrun simctl list devices available | grep -E "^ +$SIM_NAME" | head -1
           echo "sim=$UDID"
+          # 断开电脑键盘，输入框聚焦时弹软键盘（12-09：录「+」面板和键盘互换要真键盘）
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          /usr/libexec/PlistBuddy -c "Add :DevicePreferences:$UDID:ConnectHardwareKeyboard bool false" ~/Library/Preferences/com.apple.iphonesimulator.plist 2>/dev/null || true
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           APP=$(find build/DerivedData -name "Keep.app" -path "*iphonesimulator*" | head -1)
@@ -102,6 +105,7 @@ jobs:
               SIMCTL_CHILD_KEEP_PREVIEW=1 SIMCTL_CHILD_KEEP_SCREEN=$SCREEN xcrun simctl launch --terminate-running-process "$UDID" cn.seunk.keep
               sleep 14
               kill -INT $REC; wait $REC || true
+              cp "$(xcrun simctl get_app_container "$UDID" cn.seunk.keep data)/Documents/motion.txt" "artifacts/$SCREEN.txt" || echo "没取到量尺"
               continue
             fi
             SIMCTL_CHILD_KEEP_PREVIEW=1 SIMCTL_CHILD_KEEP_SCREEN=$SCREEN xcrun simctl launch --terminate-running-process "$UDID" cn.seunk.keep

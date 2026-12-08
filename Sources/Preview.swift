@@ -10,3 +10,71 @@ enum Preview {
         return try? Data(contentsOf: u)
     }
 }
+
+#if canImport(UIKit)
+import UIKit
+
+/// 截图班录动画的量尺（12-09，只在 *motion 预览页起）：每一帧记输入框在屏上「正画着」的位置（逐层取 presentation，
+/// 不是动画终点）和键盘起落通知，13.5 秒后写进 App 的 Documents/motion.txt，打包机取回来给我看曲线单不单调。
+@MainActor
+final class MotionProbe: NSObject {
+    static let shared = MotionProbe()
+    private var link: CADisplayLink?
+    private var t0: CFTimeInterval = 0
+    private var rows: [String] = []
+    private var lastY: CGFloat = -1
+
+    func start() {
+        guard link == nil else { return }
+        t0 = CACurrentMediaTime()
+        for (n, name) in [(UIResponder.keyboardWillShowNotification, "kb-will-show"), (UIResponder.keyboardDidShowNotification, "kb-did-show"),
+                          (UIResponder.keyboardWillHideNotification, "kb-will-hide"), (UIResponder.keyboardDidHideNotification, "kb-did-hide")] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] note in
+                let f = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+                let d = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? -1
+                Task { @MainActor in self?.mark(String(format: "%@ endY=%.0f h=%.0f dur=%.2f", name, f.minY, f.height, d)) }
+            }
+        }
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        l.add(to: .main, forMode: .common)
+        link = l
+        DispatchQueue.main.asyncAfter(deadline: .now() + 13.5) { [weak self] in self?.dump() }
+    }
+    func mark(_ s: String) { rows.append(String(format: "%.3f # ", CACurrentMediaTime() - t0) + s) }
+
+    private weak var tv: UIView?
+    @objc private func tick() {
+        if tv?.window == nil {   // 找一次就记住（每帧扫整棵视图树太重，会拖慢被量的动画）
+            guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+            tv = Self.input(in: w)
+        }
+        guard let tv else { return }
+        var y: CGFloat = 0
+        var l: CALayer? = tv.layer
+        while let x = l {   // 逐层加 presentation 的位置（父层在动时也算进去），减去父层 bounds 原点（滚动偏移）
+            y += (x.presentation() ?? x).frame.minY
+            if let s = x.superlayer { y -= (s.presentation() ?? s).bounds.minY }
+            l = x.superlayer
+        }
+        if abs(y - lastY) >= 0.5 { rows.append(String(format: "%.3f y=%.1f", CACurrentMediaTime() - t0, y)); lastY = y }
+    }
+    /// 输入框：可编辑的 UITextView／UITextField 里最靠下的那个
+    static func input(in v: UIView) -> UIView? {
+        var best: UIView?
+        var bestY = -CGFloat.infinity
+        func walk(_ x: UIView) {
+            let ok = (x as? UITextView)?.isEditable == true || x is UITextField
+            if ok { let y = x.convert(x.bounds, to: nil).maxY; if y > bestY { bestY = y; best = x } }
+            x.subviews.forEach(walk)
+        }
+        walk(v)
+        return best
+    }
+    private func dump() {
+        link?.invalidate(); link = nil
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("motion.txt")
+        try? rows.joined(separator: "\n").write(to: u, atomically: true, encoding: .utf8)
+        NSLog("[motion] wrote %d rows", rows.count)
+    }
+}
+#endif

@@ -908,9 +908,10 @@ struct CCShiSessionScreen: View {
         }
         .onAppear {
             if Preview.on && Preview.screen == "ccshimotion" {   // 12-09 截图班录屏：同克那页 plusmotion
-                let steps: [(Double, () -> Void)] = [(1, { focused = true }), (3, { tapPlus() }), (5, { focused = true }),
-                                                     (7, { focused = false }), (9, { tapPlus() }), (11, { withAnimation(.plusPanel) { plusOpen = false } })]
-                for (t, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+                MotionProbe.shared.start()
+                let steps: [(Double, String, () -> Void)] = [(1, "focus", { focused = true }), (3, "plus", { tapPlus() }), (5, "focus", { focused = true }),
+                                                             (7, "blur", { focused = false }), (9, "plus", { tapPlus() }), (11, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
+                for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
             }
             if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { infoOpen = true; modelOpen = Preview.screen == "ccshimodel" }
