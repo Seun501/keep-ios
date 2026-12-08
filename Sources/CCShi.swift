@@ -761,6 +761,7 @@ struct CCShiSessionScreen: View {
             KeyboardDock(open: plusOpen) {
             VStack(spacing: 0) {
                 PadHeaderEdge { header }.zIndex(2)   // iPad：顶栏顶满会话栏右边，跟着一起滑（11-24 寻）；zIndex：顶栏里的 Clawd 画框超出顶栏，别被消息流盖住
+                if Preview.screen != "ccshimotionB" {
                 ZStack(alignment: .bottom) {
                     ScrollViewReader { proxy in
                         ScrollView {
@@ -865,10 +866,11 @@ struct CCShiSessionScreen: View {
                 }
                 .coordinateSpace(name: "clawdZone")
                 .simultaneousGesture(TapGesture().onEnded { clawd.touched(); if plusOpen { withAnimation(.plusPanel) { plusOpen = false } } })
+                } else { Spacer(minLength: 0) }   // 截图班 ccshimotionB：拿掉消息流，排查面板开合没动画（12-09）
                 if !m.err.isEmpty && !(m.running && m.live != nil) {   // 干活时断线由转星那行变红表示（同 Claude Code），这行只在闲着时出
                     Text(m.err).font(Theme.round(12)).foregroundColor(Theme.knockText).padding(.bottom, 4)
                 }
-                composer.background { if Preview.on { ProbeAnchor(screen: "ccshimotion") } }.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
+                composer.background { if Preview.on { ProbeAnchor(screen: Preview.screen.hasPrefix("ccshimotion") ? Preview.screen : "-") } }.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
             }
             } panel: { attachPanel($0).frame(maxWidth: readWidth).frame(maxWidth: .infinity) }   // 「+」面板在输入卡下面的底座里（12-09）
         }
@@ -876,7 +878,7 @@ struct CCShiSessionScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in   // 键盘升完（已盖住面板）再收，不带动画；iPad 不收；键盘升到一半点了「+」不收（12-09）
             if plusAtShow && plusOpen && !UIDevice.isPad { plusOpen = false }
         }
-        .onChange(of: plusOpen) { _ in ScrollObserver.panelMoved("ccsess") }   // 开合面板：原本在底就跟着钉底（11-28 寻）
+        .onChange(of: plusOpen) { _ in if Preview.screen != "ccshimotionA" { ScrollObserver.panelMoved("ccsess") } }   // 开合面板：原本在底就跟着钉底（11-28 寻）
         .background { if showBack { EdgeSwipe(onBack: onBack) } }   // iPad 分栏没有返回：左边缘留给拉会话栏
         .overlay(alignment: .topTrailing) {
             if infoOpen {
@@ -909,7 +911,7 @@ struct CCShiSessionScreen: View {
             }
         }
         .onAppear {
-            if Preview.on && Preview.screen == "ccshimotion" {   // 12-09 截图班录屏：同克那页 plusmotion
+            if Preview.on && Preview.screen.hasPrefix("ccshimotion") {   // 12-09 截图班录屏：同克那页 plusmotion
                 MotionProbe.shared.start()
                 let steps: [(Double, String, () -> Void)] = [(6, "focus", { focused = true }), (8.5, "plus", { tapPlus() }), (11, "focus", { focused = true }),
                                                              (13.5, "blur", { focused = false }), (16, "plus", { tapPlus() }), (18.5, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
