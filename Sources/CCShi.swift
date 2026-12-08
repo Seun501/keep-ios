@@ -617,7 +617,7 @@ struct CCBadge: View {
             }
         }
         if Preview.screen == "ccshifiles" {   // 截图班：文件汇总多摆几份
-            for (i, x) in [("pdf", "计量第五章讲义.pdf", "异方差：先概念后做题"), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", "三种做法放一起")].enumerated() {
+            for (i, x) in [("pdf", "计量第五章讲义.pdf", ""), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", ""), ("text", "分工.txt", ""), ("pdf", "大数据审计评分细则.pdf", ""), ("html", "文件汇总设计.html", "")].enumerated() {
                 var e = CCEvent(seq: 900 + i, kind: "show"); e.ts = "2026-12-0\(7 + i)T2\(i):1\(i):00+08:00"; e.file = "x"; e.type = x.0; e.name = x.1; e.title = x.2
                 events.append(e)
             }
@@ -887,7 +887,20 @@ struct CCShiSessionScreen: View {
             }
         }
         .ccDocSheet(item: $webDoc)
-        .sheet(isPresented: $filesOpen) { CCFilesSheet(sid: m.id, docs: m.events.filter { $0.kind == "show" && $0.type != "image" }.reversed()) }
+        .overlay(alignment: .topLeading) {
+            if filesOpen {   // 点会话名：标题下弹小卡（12-09 寻选 B）
+                ZStack(alignment: .topLeading) {
+                    Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { withAnimation(.easeOut(duration: 0.15)) { filesOpen = false } }
+                    PadHeaderEdge(trailing: false) {
+                        CCFilesPop(docs: m.events.filter { $0.kind == "show" && $0.type != "image" }.reversed(), bg: AnyView(Self.popBg)) { e in
+                            Task { if let d = await CCShowCard.doc(m.id, e) { webDoc = d } }
+                        }
+                    }
+                    .padding(.top, 52).padding(.leading, showBack ? 40 : 56)
+                    .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
+                }
+            }
+        }
         .onAppear {
             if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { infoOpen = true; modelOpen = Preview.screen == "ccshimodel" }
@@ -936,7 +949,7 @@ struct CCShiSessionScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.meta?.title ?? "CC师").font(Theme.round(14, weight: UIDevice.isPad ? .medium : .regular))   // iPad 加粗一档（11-24 寻）
                     .foregroundColor(Theme.text).lineLimit(1)   // 手机也用深字，同 iPad（11-25 寻）
-                    .contentShape(Rectangle()).onTapGesture { filesOpen = true }   // 点会话名看这个窗口递过的文件（12-09 寻：老翻来翻去找）
+                    .contentShape(Rectangle()).onTapGesture { withAnimation(.easeOut(duration: 0.15)) { filesOpen.toggle(); infoOpen = false } }   // 点会话名看这个窗口递过的文件（12-09 寻：老翻来翻去找）
                 // 门楣按时钟重算（12-03 寻：停在页面里过了刷新点红字不撤）
                 TimelineView(.periodic(from: .now, by: 20)) { _ in
                     if let h = quotaHit { quotaRow(h, hit: true) }
@@ -2417,62 +2430,72 @@ struct CCShowCard: View {
     }
 }
 
-/// 点会话名弹出：这个窗口递过的网页／PDF／文档，新的在前（12-09 寻；图在大图里左右翻就够，不列）
-struct CCFilesSheet: View {
-    let sid: String
+/// 点会话名弹出的小卡：这个窗口递过的网页／PDF／文档，新的在前（12-09 寻选 B；图在大图里左右翻就够，不列）
+/// 卡有高度上限、里面直接翻；放不下时底下露半行＋渐隐，看得出下面还有
+struct CCFilesPop: View {
     let docs: [CCEvent]
-    @State private var webDoc: CCWebDoc? = nil
-    @Environment(\.dismiss) private var dismiss
+    let bg: AnyView
+    let onOpen: (CCEvent) -> Void
+    private let rowH: CGFloat = 44
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("这个窗口的文件").font(Theme.round(15, weight: .medium)).foregroundColor(Theme.text)
-                Spacer()
-                Button("完成") { dismiss() }.font(Theme.round(15)).foregroundColor(Theme.accent)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Files").font(Theme.mono(13, weight: .semibold)).foregroundColor(Theme.text)
+                Spacer(minLength: 6)
+                if !docs.isEmpty { Text("\(docs.count)").font(Theme.mono(12)).foregroundColor(Theme.muted) }
             }
-            .padding(.horizontal, 18).frame(height: 52)
             if docs.isEmpty {
-                Spacer()
-                Text("这个窗口还没递过文件").font(Theme.round(14)).foregroundColor(Theme.muted)
-                Spacer()
+                Text("还没递过文件").font(Theme.round(13)).foregroundColor(Theme.muted).padding(.vertical, 6)
             } else {
-                ScrollView {
-                    VStack(spacing: 10) {
-                        ForEach(docs, id: \.seq) { e in row(e) }
-                    }
-                    .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+                let full = docs.count > 5
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) { ForEach(docs, id: \.seq) { e in row(e) } }
+                        .padding(.bottom, full ? rowH * 0.6 : 0)
                 }
+                .frame(height: full ? rowH * 5.5 : rowH * CGFloat(docs.count))   // 五行半：第六行露一半
+                .mask(VStack(spacing: 0) {
+                    Color.black
+                    if full { LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: rowH * 0.9) }
+                })
             }
         }
-        .background(Theme.bg.ignoresSafeArea())
-        .ccDocSheet(item: $webDoc)
+        .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 16))
+        .frame(width: 280)
+        .background(bg)
+        .shadow(color: .black.opacity(0.10), radius: 22, y: 8)
     }
     private func row(_ e: CCEvent) -> some View {
-        Button { Task { webDoc = await CCShowCard.doc(sid, e) } } label: {
-            HStack(spacing: 12) {
-                Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(e.name ?? "文件").font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
-                    if let t = e.title, !t.isEmpty, t != e.name {
-                        Text(t).font(Theme.round(12.5)).foregroundColor(Theme.muted).lineLimit(1)
-                    }
-                    Text([(e.type ?? "").uppercased(), Self.when(e.ts)].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(Theme.mono(11.5)).foregroundColor(Theme.muted)
-                }
-                Spacer(minLength: 0)
+        Button { onOpen(e) } label: {
+            HStack(spacing: 10) {
+                Text(Self.kind(e)).font(Theme.mono(10, weight: .semibold)).foregroundColor(Theme.accent)
+                    .frame(width: 40, height: 20)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.accent.opacity(0.10)))
+                Text(Self.stem(e.name)).font(Theme.round(14)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(Self.when(e.ts)).font(Theme.mono(11)).foregroundColor(Theme.muted)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)   // 同聊天里那张卡：白卡＋晕影，不描边
-                .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
-                .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
+            .frame(height: rowH).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
-    /// "2026-12-09T00:21:02+08:00" → "12-09 00:21"
+    /// 类型小标签用英文（寻：好看）；服务端把 md/txt 都记成 text，按后缀分
+    static func kind(_ e: CCEvent) -> String {
+        let ext = ((e.name ?? "") as NSString).pathExtension.lowercased()
+        switch e.type ?? "" {
+        case "html": return "HTML"
+        case "pdf": return "PDF"
+        default: return ext == "md" ? "MD" : (ext.isEmpty ? "TXT" : ext.uppercased())
+        }
+    }
+    static func stem(_ name: String?) -> String {
+        let n = name ?? "文件"; let st = (n as NSString).deletingPathExtension
+        return st.isEmpty ? n : st
+    }
+    /// 今天的只写钟点，别的天写月-日
     static func when(_ ts: String?) -> String {
         guard let t = ts, t.count >= 16 else { return "" }
-        let a = t.index(t.startIndex, offsetBy: 5), b = t.index(t.startIndex, offsetBy: 16)
-        return String(t[a..<b]).replacingOccurrences(of: "T", with: " ")
+        let day = String(t.prefix(10)), hm = String(t[t.index(t.startIndex, offsetBy: 11)..<t.index(t.startIndex, offsetBy: 16)])
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Taipei")
+        return day == f.string(from: Date()) ? hm : String(day.suffix(5))
     }
 }
 
