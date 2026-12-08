@@ -92,7 +92,7 @@ struct KeyboardDock<Page: View, Panel: View>: View {
     var body: some View {
         GeometryReader { g in
             let h = g.size.height
-            let kb = kbVisible ? max(0, full - h) : 0
+            let kb = max(0, full - h)   // 只看页高（跟键盘同一拍）；kbVisible 只管什么时候记 full（拿它进公式，键盘起时底座会先瞬间收起、输入框先掉，12-09 量尺）
             let want = open ? panelH : 0
             let dock = stack ? want : max(0, want - kb)
             VStack(spacing: 0) {

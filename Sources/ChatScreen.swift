@@ -619,7 +619,7 @@ struct ChatScreen: View {
                 .coordinateSpace(name: "clawdZone")
                 .simultaneousGesture(TapGesture().onEnded { clawd.touched() })
             }
-            composer.background { if Preview.on { ProbeAnchor() } }
+            composer.background { if Preview.on { ProbeAnchor(screen: "plusmotion") } }
         }
         } panel: { attachPanel($0) }   // 「+」面板在输入卡下面的底座里（12-09）
         .background(Theme.bg.ignoresSafeArea())

@@ -868,7 +868,7 @@ struct CCShiSessionScreen: View {
                 if !m.err.isEmpty && !(m.running && m.live != nil) {   // 干活时断线由转星那行变红表示（同 Claude Code），这行只在闲着时出
                     Text(m.err).font(Theme.round(12)).foregroundColor(Theme.knockText).padding(.bottom, 4)
                 }
-                composer.background { if Preview.on { ProbeAnchor() } }.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
+                composer.background { if Preview.on { ProbeAnchor(screen: "ccshimotion") } }.frame(maxWidth: readWidth).frame(maxWidth: .infinity)
             }
             } panel: { attachPanel($0).frame(maxWidth: readWidth).frame(maxWidth: .infinity) }   // 「+」面板在输入卡下面的底座里（12-09）
         }

@@ -78,9 +78,10 @@ final class MotionProbe: NSObject {
 
 /// 量尺锚点：挂在输入卡背景里，只在预览模式出现
 struct ProbeAnchor: UIViewRepresentable {
+    var screen: String   // 只认自己那页（CC师 页压在克那页上，两张输入卡都挂着锚点）
     func makeUIView(context: Context) -> UIView {
         let v = UIView(); v.isUserInteractionEnabled = false
-        MotionProbe.shared.anchor = v
+        if Preview.screen == screen { MotionProbe.shared.anchor = v }
         return v
     }
     func updateUIView(_ v: UIView, context: Context) {}
