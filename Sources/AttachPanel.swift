@@ -73,24 +73,26 @@ extension Animation {
 }
 
 /// 输入卡下面的底座（12-09 寻：键盘和面板互换时输入框先冲后落、单开合也生硬）。
-/// 底座高＝键盘露出的高与面板高取大的（iPad 面板叠在键盘上，两者相加）：键盘开着点「+」，面板先在键盘后面铺好，
-/// 键盘落下时底座跟着键盘缩到面板高；面板开着点输入框，键盘升上来盖住面板，起完再由页面把面板收掉（keyboardDidShow，不带动画）。
+/// 输入框离屏底＝键盘与面板取大的（iPad 面板叠在键盘上，两者相加）：键盘开着点「+」，面板先在键盘后面铺好，
+/// 键盘落下时底座跟着长到面板高；面板开着点输入框，键盘升上来盖住面板，起完再由页面把面板收掉（keyboardDidShow，不带动画）。
 /// 输入框只往一个方向走，不看两边谁先动。面板常驻在底座里、收着时裁成 0 高，单开合是整块从底边滑上滑下。
-/// 键盘高读外层 GeometryReader 的底部安全区（它忽略键盘区，读数在键盘那一拍里更新，跟键盘同一条曲线）。
+/// 键盘让位仍交给系统；键盘高＝页面被压矮了多少（见过的最高减现在的），跟键盘同一拍算，所以同一条曲线。
+/// （先试过读忽略键盘区的 GeometryReader 底部安全区：截图班量尺实测读数是 0，键盘盖住了输入框。）
 struct KeyboardDock<Page: View, Panel: View>: View {
     var open: Bool
     var stack = UIDevice.isPad
     @ViewBuilder var page: () -> Page
     @ViewBuilder var panel: (_ active: Bool) -> Panel
     @State private var panelH: CGFloat = 206          // 照片一排 104＋格子 76＋留白；量到真高就换
-    @State private var rest: CGFloat? = nil           // 键盘收着时的底部安全区读数（键盘露出＝读数减它）
+    @State private var full: CGFloat = 0              // 见过的最高（键盘收着时的页面高）
     @State private var opened = false                 // 开过一次：相册读过了，之后一直 active
 
     var body: some View {
         GeometryReader { g in
-            let read = g.safeAreaInsets.bottom
-            let kb = max(0, read - (rest ?? read))
-            let dock = stack ? kb + (open ? panelH : 0) : max(kb, open ? panelH : 0)
+            let h = g.size.height
+            let kb = max(0, max(full, h) - h)
+            let want = open ? panelH : 0
+            let dock = stack ? want : max(0, want - kb)
             VStack(spacing: 0) {
                 page()
                 Color.clear.frame(height: dock)
@@ -104,10 +106,9 @@ struct KeyboardDock<Page: View, Panel: View>: View {
                     }
                     .clipped()
             }
-            .onAppear { rest = min(rest ?? read, read) }
-            .onChange(of: read) { r in rest = min(rest ?? r, r) }   // 键盘只会让读数变大：见过的最小值就是收着时的
+            .onAppear { full = max(full, h) }
+            .onChange(of: h) { full = max(full, $0) }   // 键盘只会让页面变矮：见过的最高就是收着时的
         }
-        .ignoresSafeArea(.keyboard)
         .onChange(of: open) { if $0 { opened = true } }
     }
 }
