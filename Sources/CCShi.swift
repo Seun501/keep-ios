@@ -726,6 +726,7 @@ struct CCShiSessionScreen: View {
     @State private var files: [String] = Preview.screen == "ccshifile" ? ["给CC师读/分工.docx", "给CC师读/数据分析报告要求.pptx"] : []        // 已传进 给CC师读/ 的文件（发的时候附在话末尾告诉我）
     @State private var uploading = 0
     @State private var plusOpen = Preview.screen.hasPrefix("ccplus")   // 截图班 ccplus／ccplusplussel：「+」面板开着
+    @State private var plusAtShow = false   // 键盘起之前面板就开着
     private func tapPlus() {
         focused = false
         withAnimation(.plusPanel) { plusOpen.toggle() }
@@ -871,8 +872,9 @@ struct CCShiSessionScreen: View {
             }
             } panel: { attachPanel($0).frame(maxWidth: readWidth).frame(maxWidth: .infinity) }   // 「+」面板在输入卡下面的底座里（12-09）
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in   // 键盘升完（已盖住面板）再收，不带动画；iPad 不收（12-09）
-            if plusOpen && !UIDevice.isPad { plusOpen = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in plusAtShow = plusOpen }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in   // 键盘升完（已盖住面板）再收，不带动画；iPad 不收；键盘升到一半点了「+」不收（12-09）
+            if plusAtShow && plusOpen && !UIDevice.isPad { plusOpen = false }
         }
         .onChange(of: plusOpen) { _ in ScrollObserver.panelMoved("ccsess") }   // 开合面板：原本在底就跟着钉底（11-28 寻）
         .background { if showBack { EdgeSwipe(onBack: onBack) } }   // iPad 分栏没有返回：左边缘留给拉会话栏

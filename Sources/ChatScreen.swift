@@ -579,6 +579,7 @@ struct ChatScreen: View {
     private func pop() { if !path.isEmpty { path.removeLast() } }
 
     @State private var kbUp = false
+    @State private var plusAtShow = false     // 键盘起之前面板就开着（点输入框）：键盘升完收；键盘升到一半点了「+」不收（12-09 量尺）
     @State private var wasAtBottom = true     // 键盘动之前在不在底（动的途中 atBottom 是过程值，不可信）
     @State private var kbAnimating = false
     @State private var userUp = false         // 克回话时她自己往上翻过：不再跟随到底，直到她回到底
@@ -629,10 +630,10 @@ struct ChatScreen: View {
             if off && kbUp { composerFocused = false } else { syncAvoid() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            kbUp = true
+            kbUp = true; plusAtShow = plusOpen
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in   // 键盘升完（已盖住面板）再收，不带动画：底座高取键盘与面板大的，这时收面板输入框不动（12-09）
-            if plusOpen && !UIDevice.isPad { plusOpen = false }
+            if plusAtShow && plusOpen && !UIDevice.isPad { plusOpen = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in kbUp = false; syncAvoid() }
         .onChange(of: plusOpen) { _ in ScrollObserver.panelMoved("chat") }   // 开合面板：原本在底就跟着钉底（11-28 寻）

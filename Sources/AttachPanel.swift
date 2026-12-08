@@ -84,13 +84,15 @@ struct KeyboardDock<Page: View, Panel: View>: View {
     @ViewBuilder var page: () -> Page
     @ViewBuilder var panel: (_ active: Bool) -> Panel
     @State private var panelH: CGFloat = 206          // 照片一排 104＋格子 76＋留白；量到真高就换
-    @State private var full: CGFloat = 0              // 见过的最高（键盘收着时的页面高）
+    @State private var full: CGFloat = 0              // 键盘收着时的页面高
+    @State private var curH: CGFloat = 0
+    @State private var kbVisible = false              // keyboardWillShow 到 keyboardDidHide 之间
     @State private var opened = false                 // 开过一次：相册读过了，之后一直 active
 
     var body: some View {
         GeometryReader { g in
             let h = g.size.height
-            let kb = max(0, max(full, h) - h)
+            let kb = kbVisible ? max(0, full - h) : 0
             let want = open ? panelH : 0
             let dock = stack ? want : max(0, want - kb)
             VStack(spacing: 0) {
@@ -106,9 +108,13 @@ struct KeyboardDock<Page: View, Panel: View>: View {
                     }
                     .clipped()
             }
-            .onAppear { full = max(full, h) }
-            .onChange(of: h) { full = max(full, $0) }   // 键盘只会让页面变矮：见过的最高就是收着时的
+            .onAppear { curH = h; full = h }
+            // 键盘收着时页面高的小变化（推页、顶栏长出一行）跟着记；键盘起落那种大变化不记，收完键盘再对一次
+            .onChange(of: h) { v in curH = v; if !kbVisible && abs(v - full) < 120 { full = v } }
+            .onChange(of: dock) { d in if Preview.on { MotionProbe.shared.mark(String(format: "dock=%.0f h=%.0f full=%.0f kb=%.0f open=%ld", d, h, full, kb, open ? 1 : 0)) } }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in kbVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in kbVisible = false; full = curH }
         .onChange(of: open) { if $0 { opened = true } }
     }
 }
