@@ -616,6 +616,12 @@ struct CCBadge: View {
                 }
             }
         }
+        if Preview.screen == "ccshifiles" {   // 截图班：文件汇总多摆几份
+            for (i, x) in [("pdf", "计量第五章讲义.pdf", "异方差：先概念后做题"), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", "三种做法放一起")].enumerated() {
+                var e = CCEvent(seq: 900 + i, kind: "show"); e.ts = "2026-12-0\(7 + i)T2\(i):1\(i):00+08:00"; e.file = "x"; e.type = x.0; e.name = x.1; e.title = x.2
+                events.append(e)
+            }
+        }
         if Preview.screen == "ccshiask" { events = p.events.filter { $0.seq <= 15 }; last = 15 }   // 选项卡还没答的样子（截图班用）
         if Preview.screen == "ccshirun" {
             meta?.status = "running"
@@ -881,6 +887,7 @@ struct CCShiSessionScreen: View {
             }
         }
         .ccDocSheet(item: $webDoc)
+        .sheet(isPresented: $filesOpen) { CCFilesSheet(sid: m.id, docs: m.events.filter { $0.kind == "show" && $0.type != "image" }.reversed()) }
         .onAppear {
             if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { infoOpen = true; modelOpen = Preview.screen == "ccshimodel" }
@@ -919,6 +926,7 @@ struct CCShiSessionScreen: View {
         return a.isEmpty ? CCFmt.modelShort(m.meta?.model_actual) : a
     }
     @State private var infoOpen = false
+    @State private var filesOpen = Preview.screen == "ccshifiles"   // 点会话名：这个窗口递过的文件（12-09 寻）
     @State private var usage: CCUsage? = nil
     private var ctxMax: Int { max(1, m.meta?.ctx_max ?? 200_000) }
     private var header: some View {
@@ -928,6 +936,7 @@ struct CCShiSessionScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.meta?.title ?? "CC师").font(Theme.round(14, weight: UIDevice.isPad ? .medium : .regular))   // iPad 加粗一档（11-24 寻）
                     .foregroundColor(Theme.text).lineLimit(1)   // 手机也用深字，同 iPad（11-25 寻）
+                    .contentShape(Rectangle()).onTapGesture { filesOpen = true }   // 点会话名看这个窗口递过的文件（12-09 寻：老翻来翻去找）
                 // 门楣按时钟重算（12-03 寻：停在页面里过了刷新点红字不撤）
                 TimelineView(.periodic(from: .now, by: 20)) { _ in
                     if let h = quotaHit { quotaRow(h, hit: true) }
@@ -2393,14 +2402,77 @@ struct CCShowCard: View {
         }
     }
     @MainActor private func open() async {
-        guard let f = event.file, let d = await CCShiAPI.file(sid, f) else { return }
+        if let d = await Self.doc(sid, event) { onOpen(d) }
+    }
+    /// 取一份递来的文件、配好怎么看（聊天里的卡和文件汇总共用）
+    @MainActor static func doc(_ sid: String, _ event: CCEvent) async -> CCWebDoc? {
+        guard let f = event.file, let d = await CCShiAPI.file(sid, f) else { return nil }
         let title = (event.title?.isEmpty == false ? event.title : event.name) ?? ""
         // md 照文件页那样排版看（10-28 寻：递过来的 md 是裸字）；服务端把 .md/.txt 都记成 text，按文件名分
         if (event.name ?? "").lowercased().hasSuffix(".md"), let s = String(data: d, encoding: .utf8) {
-            onOpen(CCWebDoc(title: title, data: Data(CCMdHTML.page(s).utf8), mime: "text/html")); return
+            return CCWebDoc(title: title, data: Data(CCMdHTML.page(s).utf8), mime: "text/html")
         }
         let mime = event.type == "html" ? "text/html" : (event.type == "pdf" ? "application/pdf" : "text/plain")
-        onOpen(CCWebDoc(title: title, data: d, mime: mime))
+        return CCWebDoc(title: title, data: d, mime: mime)
+    }
+}
+
+/// 点会话名弹出：这个窗口递过的网页／PDF／文档，新的在前（12-09 寻；图在大图里左右翻就够，不列）
+struct CCFilesSheet: View {
+    let sid: String
+    let docs: [CCEvent]
+    @State private var webDoc: CCWebDoc? = nil
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("这个窗口的文件").font(Theme.round(15, weight: .medium)).foregroundColor(Theme.text)
+                Spacer()
+                Button("完成") { dismiss() }.font(Theme.round(15)).foregroundColor(Theme.accent)
+            }
+            .padding(.horizontal, 18).frame(height: 52)
+            if docs.isEmpty {
+                Spacer()
+                Text("这个窗口还没递过文件").font(Theme.round(14)).foregroundColor(Theme.muted)
+                Spacer()
+            } else {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(docs, id: \.seq) { e in row(e) }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+                }
+            }
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .ccDocSheet(item: $webDoc)
+    }
+    private func row(_ e: CCEvent) -> some View {
+        Button { Task { webDoc = await CCShowCard.doc(sid, e) } } label: {
+            HStack(spacing: 12) {
+                Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(e.name ?? "文件").font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
+                    if let t = e.title, !t.isEmpty, t != e.name {
+                        Text(t).font(Theme.round(12.5)).foregroundColor(Theme.muted).lineLimit(1)
+                    }
+                    Text([(e.type ?? "").uppercased(), Self.when(e.ts)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(Theme.mono(11.5)).foregroundColor(Theme.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)   // 同聊天里那张卡：白卡＋晕影，不描边
+                .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
+                .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
+        }.buttonStyle(.plain)
+    }
+    /// "2026-12-09T00:21:02+08:00" → "12-09 00:21"
+    static func when(_ ts: String?) -> String {
+        guard let t = ts, t.count >= 16 else { return "" }
+        let a = t.index(t.startIndex, offsetBy: 5), b = t.index(t.startIndex, offsetBy: 16)
+        return String(t[a..<b]).replacingOccurrences(of: "T", with: " ")
     }
 }
 
