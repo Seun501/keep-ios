@@ -7,7 +7,6 @@ enum Route: Hashable {
     case album
     case mem
     case places                          // 常去的地方（09-10）
-    case cover                           // 盖布：手机交给克管（12-09）
     case arch(day: String?, q: String?, no: Int?)   // 档案馆：某一天 / 搜一个词 / #N 直跳
     case web(String)
     case ccshi                           // 手机上的 CC师（10-27）：会话列表
@@ -76,10 +75,6 @@ struct DrawerView: View {
                     row("位置") { onNavigate(.places) }   // 09-12 寻改名
                     hair
                     row("CC师", badge: ccBadge, dot: ccRunning) { onNavigate(.ccshi) }      // 10-27 寻定：手机上和 CC师 干活；没看的回复条数同留言板那枚
-                    if UIDevice.current.userInterfaceIdiom == .phone {   // 盖布只在手机上（12-09）
-                        hair
-                        row("盖布") { onNavigate(.cover) }
-                    }
                 }
                 .padding(.top, 10)
 

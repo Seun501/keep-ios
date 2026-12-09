@@ -105,6 +105,8 @@ final class ChatModel: ObservableObject {
     @Published var held: Held? = nil
     @Published var door: Door? = nil          // 门关着＝整页只剩门页（照网页 updateDoor）
     @Published var coverDoor = false          // 这扇是手机盖布的门（12-09）：敲门带 cover，克 door(phone=) 开
+    @Published var coverSetup: String? = Preview.screen == "coversetup" ? "21:30-07:00" : nil   // 网关设了盖布、这台手机还没交给克管：弹一次设置小笺（值＝时段）
+    var coverSetupShown = false               // 这次开 Keep 弹过了（没做完下次再弹）
     @Published var lastError: String? = nil
     private var knockBusy = false
     @Published var loadTick = 0          // 每次整段重拉 +1，页面据此滚到底
@@ -208,6 +210,7 @@ final class ChatModel: ObservableObject {
             return
         }
         CoverKit.sync(r.cover)
+        if let c = r.cover, CoverKit.supported, !CoverKit.ready, !coverSetupShown { coverSetup = c.hours ?? ""; coverSetupShown = true }
         if r.door?.closed == true {
             door = r.door; coverDoor = false
         } else if let c = r.cover, c.covered, CoverKit.ready {
@@ -557,7 +560,6 @@ struct ChatScreen: View {
         case "album", "albumbook", "albumlb", "albumlive": return [.album]
         case "mem", "askpick", "memword", "memday", "memedit", "memdayadd", "memdaypick", "membk", "membkopen", "membkmon", "membkq", "memmf", "memmfdoc", "memmfpeek", "memrecent", "memchanges": return [.mem]   // askpick：问寻栏选中「不是」并写了补充（10-03）；mem*：记忆页三栏（10-04）
         case "places", "tripsheet": return [.places]
-        case "cover", "coverdone": return [.cover]
         case "ccshi", "ccshiswipe", "ccshirename", "ccshiincoming": return [.ccshi]
         case "ccshisess", "ccshitools", "ccshirun", "ccshitop", "ccshiinfo", "ccshiinfohit", "ccshimodel", "ccshiask", "ccshimd", "ccshimdtop", "ccshimddark", "ccshimdagent", "ccshiquota", "ccshiquotahit", "ccshiheld", "ccshiinfowake", "ccshisessdbg", "ccshifile", "ccshidocs", "ccshimotion": return [.ccshi, .ccshiSession("p1")]
         case "ccshifiles": return [.ccshi, .ccshiFiles(""), .ccshiFiles("项目")]
@@ -585,7 +587,6 @@ struct ChatScreen: View {
                     case .album: AlbumScreen(onBack: pop, onArchive: { d, n in path.append(.arch(day: d, q: nil, no: n)) })
                     case .mem: MemScreen(onBack: pop, onArchive: { d, n in path.append(.arch(day: d, q: nil, no: n)) })
                     case .places: PlacesScreen(onBack: pop)
-                    case .cover: CoverScreen(onBack: pop)
                     case .arch(let day, let q, let no): ArchiveScreen(onBack: pop, day: day, query: q, focusNo: no)
                     case .web(let link): WebShellScreen(onLogout: onLogout, onBack: pop, openDrawer: false, deepLink: link)
                     case .ccshi: CCShiListScreen(onBack: pop, onOpen: { path.append(.ccshiSession($0)) }, onFiles: { path.append(.ccshiFiles("")) })
@@ -770,6 +771,7 @@ struct ChatScreen: View {
         .fullScreenCover(isPresented: $showWeb) { WebShellScreen(onLogout: onLogout) }
         .overlay { DrawerView(shown: $drawerOn, unread: 0, onLogout: onLogout, onNavigate: { r in drawerOn = false; path.append(r) }).zIndex(50) }
         .overlay { if model.door?.closed == true { DoorView(model: model).zIndex(120) } }
+        .overlay { if !greetOn, let h = model.coverSetup { CoverSetupCard(hours: h, onClose: { model.coverSetup = nil; Task { await model.refreshDoor() } }).zIndex(65) } }
         .overlay { if !greetOn, let s = alerts.current { StripPop(icon: s.icon, title: s.title, en: s.en, msg: s.msg, onClose: { alerts.dismiss() }, onGo: stripGo(s)).zIndex(60) } }
         .task {
             await alerts.poll(); await alerts.uvOnce()

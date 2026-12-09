@@ -79,67 +79,60 @@ enum CoverKit {
     }
 }
 
-/// 抽屉「盖布」页：交给克管手机前的两步——授权、选出不盖的 Keep；之后只显示每晚几点到几点。
-struct CoverScreen: View {
-    var onBack: () -> Void
-    @State private var authorized = Preview.on ? Preview.screen == "coverdone" : CoverKit.authorized
-    @State private var picked = Preview.on ? Preview.screen == "coverdone" : CoverKit.keepPicked
+/// 一次性设置小笺（12-09 寻定：不开页，开 Keep 时弹一次）：允许、勾出不盖的 Keep；两步做完自己收起，以后不再出现。
+/// 没做完点外头暗处先收，下次开 Keep 再弹。
+struct CoverSetupCard: View {
+    var hours: String
+    var onClose: () -> Void
+    @State private var authorized = Preview.on ? false : CoverKit.authorized
+    @State private var picked = Preview.on ? false : CoverKit.keepPicked
     @State private var picking = false
     @State private var selection = CoverShared.selection() ?? FamilyActivitySelection()
-    @State private var hours: String = Preview.on ? "21:30-07:00" : (UserDefaults.standard.string(forKey: "cover.hoursShown") ?? "")
 
     var body: some View {
         ZStack {
-            Theme.boardBg.ignoresSafeArea()
+            Wax.ink.opacity(0.38).ignoresSafeArea().onTapGesture { onClose() }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    Button { onBack() } label: { BackChevron() }.buttonStyle(.plain).padding(.leading, -8)
-                    Text("盖布").font(Theme.round(14)).foregroundColor(Theme.muted)
-                    Spacer()
+                Text("克管手机").font(Theme.cjk(16.5, weight: .bold)).tracking(1.65).foregroundColor(Wax.ink)
+                Text("每晚 \(hours.isEmpty ? "21:30-07:00" : hours)".replacingOccurrences(of: "-", with: " – ") + "，手机上的 App 盖住，Keep 里是一扇门：想用手机就敲门跟克说。手表照常聊天。")
+                    .font(Theme.round(13)).lineSpacing(4).foregroundColor(Wax.inkMuted).padding(.top, 9)
+                VStack(spacing: 8) {
+                    step(1, "交给克管", done: authorized, button: "允许") {
+                        Task { authorized = await CoverKit.requestAuth() }
+                    }
+                    step(2, "勾出 Keep（只勾它，它不盖）", done: picked, button: "去勾", enabled: authorized) { picking = true }
                 }
-                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 18)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(hours.isEmpty ? "每晚" : "每晚 " + hours.replacingOccurrences(of: "-", with: " – "))
-                        .font(.custom("Georgia", size: 26)).fontWeight(.light).foregroundColor(Theme.text)
-                    Text("到点手机上的 App 盖住，Keep 里是一扇门。想用手机就敲门跟克说，他给你开一段。手表照常聊天。")
-                        .font(Theme.round(13)).lineSpacing(4).foregroundColor(Theme.muted)
-                }
-                .padding(.horizontal, 22).padding(.bottom, 26)
-
-                step(1, "交给克管", done: authorized, button: "允许") {
-                    Task { authorized = await CoverKit.requestAuth() }
-                }
-                step(2, "选出 Keep（只勾 Keep，它不盖）", done: picked, button: picked ? "改" : "选", enabled: authorized) {
-                    picking = true
-                }
-                Spacer()
+                .padding(.top, 16)
             }
+            .padding(EdgeInsets(top: 19, leading: 21, bottom: 18, trailing: 21))
+            .frame(width: min(UIScreen.main.bounds.width * 0.88, 344), alignment: .leading)
+            .background(Wax.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Wax.paperLine, lineWidth: 1))
+            .shadow(color: Wax.ink.opacity(0.26), radius: 24, y: 16)
         }
         .familyActivityPicker(isPresented: $picking, selection: $selection)
         .onChange(of: selection) { s in
             CoverShared.saveSelection(s)
             picked = !s.applicationTokens.isEmpty
+            if picked && authorized { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { onClose() } }
         }
     }
 
     private func step(_ n: Int, _ title: String, done: Bool, button: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            Text(done ? "✓" : "\(n)").font(Theme.round(13, weight: .medium)).foregroundColor(done ? .white : Theme.accent)
-                .frame(width: 26, height: 26)
-                .background(done ? Theme.accent : Theme.bg, in: Circle())
-            Text(title).font(Theme.round(14)).foregroundColor(enabled ? Theme.text : Theme.muted)
-            Spacer()
-            if !done || n == 2 {
+        HStack(spacing: 11) {
+            Text(done ? "✓" : "\(n)").font(Theme.round(12, weight: .medium)).foregroundColor(done ? .white : Theme.accent)
+                .frame(width: 22, height: 22)
+                .background(done ? Theme.accent : Theme.accent.opacity(0.12), in: Circle())
+            Text(title).font(Theme.round(13.5)).foregroundColor(enabled ? Wax.ink : Wax.inkMuted)
+            Spacer(minLength: 6)
+            if !done {
                 Button(action: action) {
                     Text(button).font(Theme.round(12, weight: .medium)).foregroundColor(.white)
-                        .padding(.horizontal, 14).frame(height: 28)
-                        .background(enabled ? Theme.accent : Theme.muted.opacity(0.5), in: Capsule())
+                        .padding(.horizontal, 13).frame(height: 27)
+                        .background(enabled ? Theme.accent : Wax.inkMuted.opacity(0.5), in: Capsule())
                 }.buttonStyle(.plain).disabled(!enabled)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 16).padding(.bottom, 10)
+        .frame(height: 36)
     }
 }
