@@ -1,6 +1,6 @@
 # 查 App Store Connect：套装 ID 与已开的能力（12-09 查 Family Controls 用）。
-# trial=true：建两个扩展 ID（.monitor／.shield）、开 Family Controls、各做一份 App Store 描述文件，
-# 看描述文件里有没有 family-controls 权限＝苹果批没批 Distribution。主 App 的 ID 不碰（改能力会作废现用描述文件）。
+# trial=true：补建盖布要的套装 ID（Family Controls 能力 API 开不了，得网页勾）。
+# renew=true：删作废的与试做的描述文件，按 WANT 的名字补做缺的（改了能力后跑）。
 # 公开仓的日志谁都能看——只打 ID 名字、能力名、权限键名，不打密钥、不打描述文件内容。
 name: ASC check
 
@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       trial:
-        description: "试开 Family Controls（建扩展 ID＋描述文件）"
+        description: "补建盖布要的套装 ID"
         type: boolean
         default: false
       renew:
-        description: "清掉作废的描述文件、重做「Keep AppStore」（主 App 改了能力后用）"
+        description: "删作废描述文件、按名字补做缺的（改了能力后用）"
         type: boolean
         default: false
 
@@ -67,51 +67,40 @@ jobs:
               a = x["attributes"]
               print("描述文件", a["name"], "|", a["profileType"], "|", a["profileState"], "|", a["expirationDate"][:10])
 
+          # 套装 ID → 描述文件名（project.yml 的 PROVISIONING_PROFILE_SPECIFIER、ios.yml 现取都按这个名字）
+          WANT = {"cn.seunk.keep": ("Keep", "Keep AppStore"),
+                  "cn.seunk.keep.monitor": ("Keep Monitor", "Keep Monitor AppStore"),
+                  "cn.seunk.keep.shield": ("Keep Shield", "Keep Shield AppStore"),
+                  "cn.seunk.keep.shieldaction": ("Keep Shield Action", "Keep Shield Action AppStore")}
+
+          if os.environ.get("TRIAL") == "true":   # 补建缺的套装 ID（Family Controls 能力只能网页勾）
+              for ident, (name, _) in WANT.items():
+                  if ident not in ids:
+                      d = call("POST", "/bundleIds", json={"data": {"type": "bundleIds",
+                               "attributes": {"identifier": ident, "name": name, "platform": "IOS"}}})
+                      print("建 ID", ident, "成" if d else "没成")
+                      if d:
+                          ids[ident] = (d["data"]["id"], [])
+
           if os.environ.get("RENEW") == "true":
               for x in prof["data"]:
-                  if x["attributes"]["profileState"] == "INVALID":
+                  a = x["attributes"]
+                  if a["profileState"] == "INVALID" or re.search(r" \d{8}$", a["name"]):
                       ok = call("DELETE", f"/profiles/{x['id']}") is not None
-                      print("删作废", x["attributes"]["name"], "成" if ok else "没成")
-              live = [x for x in prof["data"] if x["attributes"]["profileState"] == "ACTIVE"]
-              if not any(x["attributes"]["name"] == "Keep AppStore" for x in live):
-                  certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})
+                      print("删", a["name"], "成" if ok else "没成")
+              have = {x["attributes"]["name"] for x in prof["data"]
+                      if x["attributes"]["profileState"] == "ACTIVE" and not re.search(r" \d{8}$", x["attributes"]["name"])}
+              certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})
+              for ident, (_, pname) in WANT.items():
+                  if pname in have or ident not in ids:
+                      continue
                   d = call("POST", "/profiles", json={"data": {"type": "profiles",
-                           "attributes": {"name": "Keep AppStore", "profileType": "IOS_APP_STORE"},
-                           "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": ids["cn.seunk.keep"][0]}},
+                           "attributes": {"name": pname, "profileType": "IOS_APP_STORE"},
+                           "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": ids[ident][0]}},
                                              "certificates": {"data": [{"type": "certificates", "id": c["id"]} for c in certs["data"]]}}}})
                   if d:
                       raw = base64.b64decode(d["data"]["attributes"]["profileContent"]).decode("latin-1")
                       m = re.search(r"<key>Entitlements</key>\s*<dict>(.*?)</dict>", raw, re.S)
-                      print("重做 Keep AppStore，权限键：", ", ".join(re.findall(r"<key>([^<]+)</key>", m.group(1)) if m else []))
-
-          if os.environ.get("TRIAL") == "true":
-              certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})
-              cert_ids = [c["id"] for c in certs["data"]]
-              print("分发证书", len(cert_ids), "张")
-              for ident, name in [("cn.seunk.keep.monitor", "Keep Monitor"), ("cn.seunk.keep.shield", "Keep Shield")]:
-                  print("—", ident)
-                  if ident not in ids:
-                      d = call("POST", "/bundleIds", json={"data": {"type": "bundleIds",
-                               "attributes": {"identifier": ident, "name": name, "platform": "IOS"}}})
-                      if not d:
-                          continue
-                      ids[ident] = (d["data"]["id"], [])
-                      print("  建了 ID")
-                  bid, c = ids[ident]
-                  if "FAMILY_CONTROLS" not in c:
-                      d = call("POST", "/bundleIdCapabilities", json={"data": {"type": "bundleIdCapabilities",
-                               "attributes": {"capabilityType": "FAMILY_CONTROLS"},
-                               "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}}}}})
-                      print("  开 FAMILY_CONTROLS：", "成" if d else "没成")
-                  d = call("POST", "/profiles", json={"data": {"type": "profiles",
-                           "attributes": {"name": f"{name} AppStore {time.strftime('%m%d%H%M')}", "profileType": "IOS_APP_STORE"},
-                           "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}},
-                                             "certificates": {"data": [{"type": "certificates", "id": i} for i in cert_ids]}}}})
-                  if not d:
-                      continue
-                  raw = base64.b64decode(d["data"]["attributes"]["profileContent"]).decode("latin-1")
-                  m = re.search(r"<key>Entitlements</key>\s*<dict>(.*?)</dict>", raw, re.S)
-                  keys = re.findall(r"<key>([^<]+)</key>", m.group(1)) if m else []
-                  print("  描述文件权限键：", ", ".join(keys))
-                  print("  family-controls：", "有 ✅" if "com.apple.developer.family-controls" in keys else "没有 ✗")
+                      keys = re.findall(r"<key>([^<]+)</key>", m.group(1)) if m else []
+                      print("做", pname, "family-controls", "有 ✅" if "com.apple.developer.family-controls" in keys else "没有 ✗")
           PY
