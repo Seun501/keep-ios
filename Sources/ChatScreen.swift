@@ -104,6 +104,9 @@ final class ChatModel: ObservableObject {
     struct Held: Equatable { let id = UUID(); let until: String }   // 额度到顶、这句先存着（12-03）：视图弹一张笺
     @Published var held: Held? = nil
     @Published var door: Door? = nil          // 门关着＝整页只剩门页（照网页 updateDoor）
+    @Published var coverDoor = false          // 这扇是手机盖布的门（12-09）：敲门带 cover，克 door(phone=) 开
+    @Published var coverSetup: String? = Preview.screen == "coversetup" ? "21:30-07:00" : nil   // 网关设了盖布、这台手机还没交给克管：弹一次设置小笺（值＝时段）
+    var coverSetupShown = false               // 这次开 Keep 弹过了（没做完下次再弹）
     @Published var lastError: String? = nil
     private var knockBusy = false
     @Published var loadTick = 0          // 每次整段重拉 +1，页面据此滚到底
@@ -124,6 +127,11 @@ final class ChatModel: ObservableObject {
             }
             if Preview.screen == "heldnote" {   // 截图：额度到顶的小笺（12-03）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.held = Held(until: ISO8601DateFormatter().string(from: Date().addingTimeInterval(5400))) }
+            }
+            if Preview.screen == "coverdoor" {   // 截图：盖布门页（12-09）
+                coverDoor = true
+                door = Door(until: ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600 * 6)), note: nil,
+                            knock: Door.Words(text: "明早八点的课要查一下教室在哪栋。", ts: nil), reply: nil)
             }
             if Preview.screen == "door" {
                 let until = TimeFmt.nowIso(); _ = until
@@ -193,19 +201,44 @@ final class ChatModel: ObservableObject {
     }
 
     /// 门的状态随脉搏捎回；门开了（到点或他提前开）就把关门期间落下的接回来
+    /// 盖布（12-09）：克的门关着先画他的门；没关、手机盖着、这台手机交给克管了，就画盖布那扇门。
     func refreshDoor() async {
         guard !Preview.on else { return }
         let wasClosed = door?.closed == true
-        let d = try? await GatewayAPI.door()
-        door = (d?.closed == true) ? d : nil
+        guard let r = try? await GatewayAPI.door() else {
+            if coverDoor { coverLocalFallback() } else { door = nil }   // 连不上：盖布门留着（到点本机先开），克的门照旧收
+            return
+        }
+        CoverKit.sync(r.cover)
+        if let c = r.cover, CoverKit.supported, !CoverKit.ready, !coverSetupShown { coverSetup = c.hours ?? ""; coverSetupShown = true }
+        if r.door?.closed == true {
+            door = r.door; coverDoor = false
+        } else if let c = r.cover, c.covered, CoverKit.ready {
+            door = Door(until: c.until, note: c.note, knock: c.knock, reply: c.reply); coverDoor = true
+        } else {
+            door = nil; coverDoor = false
+        }
+        if !coverDoor { UserDefaults.standard.removeObject(forKey: Self.coverKnockKey) }
         if wasClosed && door == nil { await load() }
+    }
+
+    /// 网关连不上、她敲过门 15 分钟了（克那边没法回应）：本机先开 10 分钟，到点再盖（网关那头同样的约定见 _cover_fallback_check）
+    private static let coverKnockKey = "cover.knockAt"
+    private func coverLocalFallback() {
+        let at = UserDefaults.standard.double(forKey: Self.coverKnockKey)
+        guard at > 0, Date().timeIntervalSince1970 - at > 15 * 60 else { return }
+        UserDefaults.standard.removeObject(forKey: Self.coverKnockKey)
+        CoverKit.localOpen(minutes: 10)
+        door = nil; coverDoor = false
+        PushRegistrar.diag("cover: gateway unreachable, local open 10min")
     }
 
     /// 敲一句穿门：他的回应静静写进正史，门开再看；这里只把流喝完别断连接（照网页 sendKnock）
     func knock(_ text: String) async {
         guard door != nil, !knockBusy else { return }
         knockBusy = true
-        let stream = GatewayAPI.chat(conversationId: conversationId, message: text, images: [], knock: true)
+        let stream = GatewayAPI.chat(conversationId: conversationId, message: text, images: [], knock: true, cover: coverDoor)
+        if coverDoor { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.coverKnockKey) }
         Task { do { for try await _ in stream {} } catch {} }
         door?.knock = Door.Words(text: text, ts: nil)
         try? await Task.sleep(nanoseconds: 520_000_000)
@@ -568,6 +601,7 @@ struct ChatScreen: View {
             Color.clear.frame(width: 0, height: 0)
                 .onReceive(NotificationCenter.default.publisher(for: .keepOpenCCShi)) { n in   // 点了「CC师」推送：直达那个会话
                     let sid = n.object as? String ?? ""
+                    if sid.isEmpty, CCShiSessionScreen.openID != nil { return }   // 已在某个会话里（一个个转文件，12-06 寻报）：不跳，文件直接进这个输入框
                     path = sid.isEmpty ? [.ccshi] : [.ccshi, .ccshiSession(sid)]
                 }
             if viewer.image != nil || viewer.gallery != nil || viewer.cc != nil {
@@ -737,6 +771,7 @@ struct ChatScreen: View {
         .fullScreenCover(isPresented: $showWeb) { WebShellScreen(onLogout: onLogout) }
         .overlay { DrawerView(shown: $drawerOn, unread: 0, onLogout: onLogout, onNavigate: { r in drawerOn = false; path.append(r) }).zIndex(50) }
         .overlay { if model.door?.closed == true { DoorView(model: model).zIndex(120) } }
+        .overlay { if !greetOn, let h = model.coverSetup { CoverSetupCard(hours: h, onClose: { model.coverSetup = nil; Task { await model.refreshDoor() } }).zIndex(65) } }
         .overlay { if !greetOn, let s = alerts.current { StripPop(icon: s.icon, title: s.title, en: s.en, msg: s.msg, onClose: { alerts.dismiss() }, onGo: stripGo(s)).zIndex(60) } }
         .task {
             await alerts.poll(); await alerts.uvOnce()

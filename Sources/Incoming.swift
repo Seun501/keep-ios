@@ -48,7 +48,7 @@ struct IncomingBanner: View {
                         .font(Theme.round(12.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
                 }
                 if !inc.err.isEmpty || inc.uploading > 0 {   // 平常只露文件名（12-04 寻：「点一个会话带过去」多余）；名字长就中间省略
-                    Text(!inc.err.isEmpty ? inc.err : "上传中…")
+                    Text(!inc.err.isEmpty ? inc.err : "loading…")
                         .font(Theme.round(12.5)).foregroundColor(inc.err.isEmpty ? Theme.muted : Theme.knockText).lineLimit(1).fixedSize()
                 }
                 if inc.uploading == 0 {

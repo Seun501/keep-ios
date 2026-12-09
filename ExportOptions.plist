@@ -20,6 +20,10 @@
 		<string>Keep Watch AppStore</string>
 		<key>cn.seunk.keep.watchkitapp.widget</key>
 		<string>Keep Watch Widget AppStore</string>
+		<key>cn.seunk.keep.monitor</key>
+		<string>Keep Monitor AppStore</string>
+		<key>cn.seunk.keep.shield</key>
+		<string>Keep Shield AppStore</string>
 	</dict>
 	<key>uploadSymbols</key>
 	<true/>

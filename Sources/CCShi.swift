@@ -921,7 +921,8 @@ struct CCShiSessionScreen: View {
             }
         }
         .onAppear { let model = m; model.onNew = { [weak model] in model?.markRead() }; model.start(); Self.openID = m.id }
-        .onAppear { files += IncomingFiles.shared.take() }   // 别的 App 递来的文件带进输入框（12-04）
+        // 别的 App 递来的文件带进输入框（12-04）；会话开着时再转进来的也接着追加（12-06 寻报：一个个转，前面的不见了）
+        .onReceive(IncomingFiles.shared.$paths) { p in if !p.isEmpty { DispatchQueue.main.async { files += IncomingFiles.shared.take() } } }
         .onDisappear { m.markRead(); m.stopStream(); if Self.openID == m.id { Self.openID = nil } }
         .onChange(of: phase) { p in if p == .active { m.start() } }
         // 「+」面板开着时点输入框不收面板，点消息区空白才收（11-24 寻）
@@ -2793,7 +2794,7 @@ struct CCFileCard: View {
             }
             .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(uploading ? "上传中…" : (ext.isEmpty ? name : (name as NSString).deletingPathExtension))
+                Text(uploading ? "loading…" : (ext.isEmpty ? name : (name as NSString).deletingPathExtension))
                     .font(Theme.round(13.5, weight: .medium)).foregroundColor(uploading ? Theme.muted : Theme.text).lineLimit(1)
                 if !uploading {
                     Text([ext.isEmpty ? "文件" : ext, size.map(Self.fmt) ?? ""].filter { !$0.isEmpty }.joined(separator: " "))

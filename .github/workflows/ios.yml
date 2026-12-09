@@ -202,24 +202,26 @@ jobs:
           # 手机那份按名字现从 App Store Connect 取（12-09：主 App 加了 Family Controls，旧份作废；改能力后跑
           # asc-check renew 重做就行，不用再换仓库密钥）；取不到退回仓库密钥里那份
           python3 -m pip install -q --user --break-system-packages pyjwt cryptography requests >/dev/null 2>&1 || true
-          ASC_KEY_P8="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" OUT="$RUNNER_TEMP/keep.mobileprovision" python3 - <<'PY' \
+          # 盖布两个扩展（12-09）同样按名字现取，没有仓库密钥兜底
+          ASC_KEY_P8="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" DIR="$RUNNER_TEMP" python3 - <<'PY' \
             || echo "${{ secrets.APPSTORE_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/keep.mobileprovision"
           import base64, os, time, jwt, requests
           now = int(time.time())
           tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
                            open(os.environ["ASC_KEY_P8"]).read(), algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
-          r = requests.get("https://api.appstoreconnect.apple.com/v1/profiles", timeout=60,
-                           params={"filter[name]": "Keep AppStore", "filter[profileState]": "ACTIVE", "limit": 5},
-                           headers={"Authorization": f"Bearer {tok}"})
-          r.raise_for_status()
-          data = r.json()["data"]
-          assert data, "没有 ACTIVE 的 Keep AppStore"
-          open(os.environ["OUT"], "wb").write(base64.b64decode(data[0]["attributes"]["profileContent"]))
-          print("手机描述文件：现取")
+          for f, name in (("monitor", "Keep Monitor AppStore"), ("shield", "Keep Shield AppStore"), ("keep", "Keep AppStore")):
+              r = requests.get("https://api.appstoreconnect.apple.com/v1/profiles", timeout=60,
+                               params={"filter[name]": name, "filter[profileState]": "ACTIVE", "limit": 5},
+                               headers={"Authorization": f"Bearer {tok}"})
+              r.raise_for_status()
+              data = [x for x in r.json()["data"] if x["attributes"]["name"] == name]
+              assert data, f"没有 ACTIVE 的 {name}"
+              open(os.path.join(os.environ["DIR"], f + ".mobileprovision"), "wb").write(base64.b64decode(data[0]["attributes"]["profileContent"]))
+              print("描述文件现取：", name)
           PY
           echo "${{ secrets.WATCH_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/watch.mobileprovision"
           echo "${{ secrets.WATCH_WIDGET_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/widget.mobileprovision"   # 表盘复杂功能（09-15）
-          for f in keep watch widget; do
+          for f in keep watch widget monitor shield; do
             UUID=$(security cms -D -i "$RUNNER_TEMP/$f.mobileprovision" | plutil -extract UUID raw -o - -)
             echo "profile $f uuid=$UUID"
             for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
@@ -252,6 +254,10 @@ jobs:
           WAPP=$(find "$APP/Watch" -maxdepth 1 -name "*.app" | head -1)
           echo "watch app=$WAPP"
           [ -n "$WAPP" ] && plutil -p "$WAPP/Info.plist" | grep -E "Bundle(Identifier|Version)|WK" && codesign -d --entitlements - "$WAPP" 2>&1 | head -20
+          # 盖布两个扩展（12-09）：在 PlugIns 里、Info 与授权对
+          for X in "$APP"/PlugIns/*.appex; do
+            echo "appex=$X"; plutil -p "$X/Info.plist" | grep -E "CFBundleIdentifier|NSExtension|Principal" ; codesign -d --entitlements - "$X" 2>&1 | grep -E "family|keychain|application-identifier" -A2 | head -12
+          done
           # 表盘小组件（09-21 寻验三回还是灰饼）：appex 真在 PlugIns 里、Info 有 NSExtension、签名与描述文件对、图在 Assets.car 里
           WX=$(find "$WAPP/PlugIns" -maxdepth 1 -name "*.appex" 2>/dev/null | head -1)
           echo "watch widget appex=$WX"
@@ -279,5 +285,5 @@ jobs:
       - name: 抹密钥
         if: always()
         run: |
-          rm -rf "$HOME/private_keys" "$RUNNER_TEMP/keep.mobileprovision" "$RUNNER_TEMP/watch.mobileprovision" "$RUNNER_TEMP/widget.mobileprovision"
+          rm -rf "$HOME/private_keys" "$RUNNER_TEMP"/*.mobileprovision
           security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true

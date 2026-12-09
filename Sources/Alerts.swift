@@ -34,6 +34,8 @@ struct DoorView: View {
                         .font(.custom("Georgia", size: 34)).fontWeight(.light).tracking(1.4).foregroundColor(Theme.text).padding(.top, 16)
                     if let n = d.note, !n.isEmpty {
                         RichText(attr: DoorView.note(n)).frame(maxWidth: 240).padding(.top, 34)
+                    } else if model.coverDoor {   // 盖布门（12-09）：克没挂话时说一句这是哪扇门
+                        RichText(attr: DoorView.note("手机盖着。\n想用就敲门，跟克说为什么。")).frame(maxWidth: 240).padding(.top, 34)
                     }
                 }
                 .offset(x: shake ? -1.2 : 0)
