@@ -2446,10 +2446,10 @@ struct CCShowCard: View {
 struct CCFilesPop: View {
     let docs: [CCEvent]
     let onOpen: (CCEvent) -> Void
-    private let rowH: CGFloat = 36, dayH: CGFloat = 22, cap: CGFloat = 230
+    private let rowH: CGFloat = 36, dayH: CGFloat = 22, maxH: CGFloat = 260
     var body: some View {
         let days = Self.group(docs)
-        let contentH = CGFloat(docs.count) * rowH + CGFloat(days.count) * dayH
+        let shownH = visibleHeight(days)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Files").font(Theme.mono(13, weight: .semibold)).foregroundColor(Theme.text)
@@ -2468,7 +2468,7 @@ struct CCFilesPop: View {
                         }
                     }
                 }
-                .frame(height: min(contentH, cap))
+                .frame(height: shownH)
             }
         }
         .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
@@ -2476,6 +2476,18 @@ struct CCFilesPop: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
         .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
         .shadow(color: .black.opacity(0.13), radius: 15, y: 7)
+    }
+    /// 卡高截在最后一整行文件下面（寻 12-09：别把日期单挂在最底下、也不露半行），最高 maxH
+    private func visibleHeight(_ days: [(label: String, items: [CCEvent])]) -> CGFloat {
+        var h: CGFloat = 0, best: CGFloat = 0
+        for d in days {
+            h += dayH
+            for _ in d.items {
+                h += rowH
+                if h <= maxH { best = h } else { return max(best, dayH + rowH) }
+            }
+        }
+        return best
     }
     private func row(_ e: CCEvent) -> some View {
         Button { onOpen(e) } label: {
