@@ -2442,7 +2442,7 @@ struct CCShowCard: View {
 
 /// 点会话名弹出的小卡：这个窗口递过的网页／PDF／文档，新的在前（12-09 寻选 B；图在大图里左右翻就够，不列）
 /// 12-09 二版（寻选 A「紧凑一行」）：不透明白卡（毛玻璃透字显脏）、行高 36、格式只留赤陶小字且居中、按天分组（今天／月-日小标题，不画分隔线——寻嫌细线冷漠），右边只放钟点
-/// 卡有高度上限、里面直接翻；放不下时底下渐隐，看得出下面还有
+/// 卡有高度上限、里面直接翻（右上角有总数，寻 12-09：不用渐隐）
 struct CCFilesPop: View {
     let docs: [CCEvent]
     let onOpen: (CCEvent) -> Void
@@ -2450,7 +2450,6 @@ struct CCFilesPop: View {
     var body: some View {
         let days = Self.group(docs)
         let contentH = CGFloat(docs.count) * rowH + CGFloat(days.count) * dayH
-        let full = contentH > cap
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Files").font(Theme.mono(13, weight: .semibold)).foregroundColor(Theme.text)
@@ -2468,13 +2467,8 @@ struct CCFilesPop: View {
                             ForEach(d.items, id: \.seq) { e in row(e) }
                         }
                     }
-                    .padding(.bottom, full ? rowH * 0.6 : 0)
                 }
                 .frame(height: min(contentH, cap))
-                .mask(VStack(spacing: 0) {
-                    Color.black
-                    if full { LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: rowH * 0.9) }
-                })
             }
         }
         .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
