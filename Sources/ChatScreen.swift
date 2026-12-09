@@ -600,6 +600,7 @@ struct ChatScreen: View {
             Color.clear.frame(width: 0, height: 0)
                 .onReceive(NotificationCenter.default.publisher(for: .keepOpenCCShi)) { n in   // 点了「CC师」推送：直达那个会话
                     let sid = n.object as? String ?? ""
+                    if sid.isEmpty, CCShiSessionScreen.openID != nil { return }   // 已在某个会话里（一个个转文件，12-06 寻报）：不跳，文件直接进这个输入框
                     path = sid.isEmpty ? [.ccshi] : [.ccshi, .ccshiSession(sid)]
                 }
             if viewer.image != nil || viewer.gallery != nil || viewer.cc != nil {
