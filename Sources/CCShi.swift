@@ -618,7 +618,7 @@ struct CCBadge: View {
         }
         if Preview.screen == "ccshidocs" {   // 截图班：文件汇总多摆几份
             for (i, x) in [("pdf", "计量第五章讲义.pdf", ""), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", ""), ("text", "分工.txt", ""), ("pdf", "大数据审计评分细则.pdf", ""), ("html", "文件汇总设计.html", "")].enumerated() {
-                var e = CCEvent(seq: 900 + i, kind: "show"); e.ts = "2026-12-0\(7 + i)T2\(i):1\(i):00+08:00"; e.file = "x"; e.type = x.0; e.name = x.1; e.title = x.2
+                var e = CCEvent(seq: 900 + i, kind: "show"); e.ts = "2026-12-0\(7 + i / 2)T1\(i):2\(i):00+08:00"; e.file = "x"; e.type = x.0; e.name = x.1; e.title = x.2
                 events.append(e)
             }
         }
@@ -899,15 +899,16 @@ struct CCShiSessionScreen: View {
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { withAnimation(.easeOut(duration: 0.15)) { filesOpen = false } }
                     PadHeaderEdge(trailing: false) {
-                        CCFilesPop(docs: m.events.filter { $0.kind == "show" && $0.type != "image" }.reversed(), bg: AnyView(Self.popBg)) { e in
+                        CCFilesPop(docs: m.events.filter { $0.kind == "show" && $0.type != "image" }.reversed()) { e in
                             Task { if let d = await CCShowCard.doc(m.id, e) { webDoc = d } }
                         }
                     }
                     .padding(.top, 52).padding(.leading, showBack ? 40 : 56)
-                    .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
                 }
+                .transition(.scale(scale: 0.94, anchor: .topLeading).combined(with: .opacity))   // 过渡挂在条件里那一层才算数
             }
         }
+        .animation(.easeOut(duration: 0.15), value: filesOpen)   // 推进来的页外层清掉了 withAnimation（见 KeyboardDock），开合动画在这里补
         .onAppear {
             if Preview.on && Preview.screen == "ccshimotion" {   // 12-09 截图班录屏：同克那页 plusmotion
                 MotionProbe.shared.start()
@@ -2440,14 +2441,17 @@ struct CCShowCard: View {
 }
 
 /// 点会话名弹出的小卡：这个窗口递过的网页／PDF／文档，新的在前（12-09 寻选 B；图在大图里左右翻就够，不列）
-/// 卡有高度上限、里面直接翻；放不下时底下露半行＋渐隐，看得出下面还有
+/// 12-09 二版（寻选 A「紧凑一行」）：不透明白卡（毛玻璃透字显脏）、行高 36、格式只留赤陶小字且居中、按天分组（今天／月-日小标题，不画分隔线——寻嫌细线冷漠），右边只放钟点
+/// 卡有高度上限、里面直接翻；放不下时底下渐隐，看得出下面还有
 struct CCFilesPop: View {
     let docs: [CCEvent]
-    let bg: AnyView
     let onOpen: (CCEvent) -> Void
-    private let rowH: CGFloat = 44
+    private let rowH: CGFloat = 36, dayH: CGFloat = 22, cap: CGFloat = 230
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let days = Self.group(docs)
+        let contentH = CGFloat(docs.count) * rowH + CGFloat(days.count) * dayH
+        let full = contentH > cap
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Files").font(Theme.mono(13, weight: .semibold)).foregroundColor(Theme.text)
                 Spacer(minLength: 6)
@@ -2456,35 +2460,56 @@ struct CCFilesPop: View {
             if docs.isEmpty {
                 Text("还没递过文件").font(Theme.round(13)).foregroundColor(Theme.muted).padding(.vertical, 6)
             } else {
-                let full = docs.count > 5
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) { ForEach(docs, id: \.seq) { e in row(e) } }
-                        .padding(.bottom, full ? rowH * 0.6 : 0)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(days, id: \.label) { d in
+                            Text(d.label).font(Theme.mono(10.5)).foregroundColor(Theme.muted)
+                                .frame(height: dayH, alignment: .bottomLeading)
+                            ForEach(d.items, id: \.seq) { e in row(e) }
+                        }
+                    }
+                    .padding(.bottom, full ? rowH * 0.6 : 0)
                 }
-                .frame(height: full ? rowH * 5.5 : rowH * CGFloat(docs.count))   // 五行半：第六行露一半
+                .frame(height: min(contentH, cap))
                 .mask(VStack(spacing: 0) {
                     Color.black
                     if full { LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: rowH * 0.9) }
                 })
             }
         }
-        .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 16))
-        .frame(width: 280)
-        .background(bg)
-        .shadow(color: .black.opacity(0.10), radius: 22, y: 8)
+        .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
+        .frame(width: 272)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+        .shadow(color: .black.opacity(0.13), radius: 15, y: 7)
     }
     private func row(_ e: CCEvent) -> some View {
         Button { onOpen(e) } label: {
             HStack(spacing: 10) {
                 Text(Self.kind(e)).font(Theme.mono(10, weight: .semibold)).foregroundColor(Theme.accent)
-                    .frame(width: 40, height: 20)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.accent.opacity(0.10)))
-                Text(Self.stem(e.name)).font(Theme.round(14)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
+                    .frame(width: 36, alignment: .center)
+                Text(Self.stem(e.name)).font(Theme.round(14.5)).foregroundColor(Theme.text).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
-                Text(Self.when(e.ts)).font(Theme.mono(11)).foregroundColor(Theme.muted)
+                Text(Self.hm(e.ts)).font(Theme.mono(11)).foregroundColor(Theme.muted)
             }
             .frame(height: rowH).contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+    /// 按天分组（docs 已是新的在前）：今天写「今天」，别的天写月-日
+    static func group(_ docs: [CCEvent]) -> [(label: String, items: [CCEvent])] {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Taipei")
+        let today = f.string(from: Date())
+        var out: [(label: String, items: [CCEvent])] = []
+        for e in docs {
+            let day = String((e.ts ?? "").prefix(10))
+            let label = day == today ? "今天" : (day.count == 10 ? String(day.suffix(5)) : "更早")
+            if out.last?.label == label { out[out.count - 1].items.append(e) } else { out.append((label, [e])) }
+        }
+        return out
+    }
+    static func hm(_ ts: String?) -> String {
+        guard let t = ts, t.count >= 16 else { return "" }
+        return String(t[t.index(t.startIndex, offsetBy: 11)..<t.index(t.startIndex, offsetBy: 16)])
     }
     /// 类型小标签用英文（寻：好看）；服务端把 md/txt 都记成 text，按后缀分
     static func kind(_ e: CCEvent) -> String {
@@ -2498,13 +2523,6 @@ struct CCFilesPop: View {
     static func stem(_ name: String?) -> String {
         let n = name ?? "文件"; let st = (n as NSString).deletingPathExtension
         return st.isEmpty ? n : st
-    }
-    /// 今天的只写钟点，别的天写月-日
-    static func when(_ ts: String?) -> String {
-        guard let t = ts, t.count >= 16 else { return "" }
-        let day = String(t.prefix(10)), hm = String(t[t.index(t.startIndex, offsetBy: 11)..<t.index(t.startIndex, offsetBy: 16)])
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Taipei")
-        return day == f.string(from: Date()) ? hm : String(day.suffix(5))
     }
 }
 
