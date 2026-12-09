@@ -70,8 +70,7 @@ jobs:
           # 套装 ID → 描述文件名（project.yml 的 PROVISIONING_PROFILE_SPECIFIER、ios.yml 现取都按这个名字）
           WANT = {"cn.seunk.keep": ("Keep", "Keep AppStore"),
                   "cn.seunk.keep.monitor": ("Keep Monitor", "Keep Monitor AppStore"),
-                  "cn.seunk.keep.shield": ("Keep Shield", "Keep Shield AppStore"),
-                  "cn.seunk.keep.shieldaction": ("Keep Shield Action", "Keep Shield Action AppStore")}
+                  "cn.seunk.keep.shield": ("Keep Shield", "Keep Shield AppStore")}
 
           if os.environ.get("TRIAL") == "true":   # 补建缺的套装 ID（Family Controls 能力只能网页勾）
               for ident, (name, _) in WANT.items():
