@@ -97,10 +97,10 @@ struct CoverSetupCard: View {
                 Text("每晚 \(hours.isEmpty ? "21:30-07:00" : hours)".replacingOccurrences(of: "-", with: " – ") + "，手机上的 App 盖住，Keep 里是一扇门：想用手机就敲门跟克说。手表照常聊天。")
                     .font(Theme.round(13)).lineSpacing(4).foregroundColor(Wax.inkMuted).padding(.top, 9)
                 VStack(spacing: 8) {
-                    step(1, "交给克管", done: authorized, button: "允许") {
+                    step(1, "交给克管", done: authorized, button: "Allow") {
                         Task { authorized = await CoverKit.requestAuth() }
                     }
-                    step(2, "勾出 Keep（只勾它，它不盖）", done: picked, button: "去勾", enabled: authorized) { picking = true }
+                    step(2, "勾出 Keep（只勾它，它不盖）", done: picked, button: "Pick", enabled: authorized) { picking = true }
                 }
                 .padding(.top, 16)
             }
@@ -126,10 +126,9 @@ struct CoverSetupCard: View {
             Text(title).font(Theme.round(13.5)).foregroundColor(enabled ? Wax.ink : Wax.inkMuted)
             Spacer(minLength: 6)
             if !done {
-                Button(action: action) {
-                    Text(button).font(Theme.round(12, weight: .medium)).foregroundColor(.white)
-                        .padding(.horizontal, 13).frame(height: 27)
-                        .background(enabled ? Theme.accent : Wax.inkMuted.opacity(0.5), in: Capsule())
+                Button(action: action) {   // 不填色、英文（寻 12-09：实色框里放中文不好看）
+                    Text(button + " ›").font(Theme.round(13, weight: .medium)).foregroundColor(enabled ? Theme.accent : Wax.inkMuted.opacity(0.6))
+                        .padding(.horizontal, 4).frame(height: 30).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!enabled)
             }
         }
