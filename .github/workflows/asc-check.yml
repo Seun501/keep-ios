@@ -1,9 +1,16 @@
-# 只读查 App Store Connect：套装 ID 与已开的能力（12-09 查 Family Controls 用）。
-# 公开仓的日志谁都能看——只打 ID 名字与能力名，不打密钥、不打描述文件内容。
+# 查 App Store Connect：套装 ID 与已开的能力（12-09 查 Family Controls 用）。
+# trial=true：建两个扩展 ID（.monitor／.shield）、开 Family Controls、各做一份 App Store 描述文件，
+# 看描述文件里有没有 family-controls 权限＝苹果批没批 Distribution。主 App 的 ID 不碰（改能力会作废现用描述文件）。
+# 公开仓的日志谁都能看——只打 ID 名字、能力名、权限键名，不打密钥、不打描述文件内容。
 name: ASC check
 
 on:
   workflow_dispatch:
+    inputs:
+      trial:
+        description: "试开 Family Controls（建扩展 ID＋描述文件）"
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -14,27 +21,70 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          TRIAL: ${{ inputs.trial }}
         run: |
           pip install -q pyjwt cryptography requests
           python3 - <<'PY'
-          import base64, os, time, jwt, requests
+          import base64, os, re, time, jwt, requests
           key = base64.b64decode(os.environ["ASC_KEY_P8_BASE64"]).decode()
           now = int(time.time())
-          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600,
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900,
                             "aud": "appstoreconnect-v1"}, key, algorithm="ES256",
                            headers={"kid": os.environ["ASC_KEY_ID"]})
-          H = {"Authorization": f"Bearer {tok}"}
-          r = requests.get("https://api.appstoreconnect.apple.com/v1/bundleIds",
-                           params={"limit": 200, "include": "bundleIdCapabilities",
-                                   "fields[bundleIds]": "identifier,platform,bundleIdCapabilities"},
-                           headers=H, timeout=30)
-          r.raise_for_status()
-          d = r.json()
-          caps = {c["id"]: c["attributes"]["capabilityType"] for c in d.get("included", [])}
-          for b in d["data"]:
-              ident = b["attributes"]["identifier"]
-              if not ident.startswith("cn.seunk"):
-                  continue
-              ids = [x["id"] for x in b["relationships"]["bundleIdCapabilities"].get("data", [])]
-              print(ident, "→", ", ".join(sorted(caps.get(i, "?") for i in ids)) or "（无）")
+          H = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
+          API = "https://api.appstoreconnect.apple.com/v1"
+
+          def call(method, path, **kw):
+              r = requests.request(method, API + path, headers=H, timeout=60, **kw)
+              if r.status_code >= 400:
+                  errs = r.json().get("errors", [])
+                  print(f"  ✗ {method} {path} {r.status_code}:", "; ".join(e.get("detail", e.get("title", "")) for e in errs))
+                  return None
+              return r.json() if r.content else {}
+
+          def listing():
+              d = call("GET", "/bundleIds", params={"limit": 200, "include": "bundleIdCapabilities"})
+              caps = {c["id"]: c["attributes"]["capabilityType"] for c in d.get("included", [])}
+              out = {}
+              for b in d["data"]:
+                  ident = b["attributes"]["identifier"]
+                  if ident.startswith("cn.seunk"):
+                      ids = [x["id"] for x in b["relationships"]["bundleIdCapabilities"].get("data", [])]
+                      out[ident] = (b["id"], sorted(caps.get(i, "?") for i in ids))
+              return out
+
+          ids = listing()
+          for ident, (_, c) in ids.items():
+              print(ident, "→", ", ".join(c) or "（无）")
+
+          if os.environ.get("TRIAL") == "true":
+              certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})
+              cert_ids = [c["id"] for c in certs["data"]]
+              print("分发证书", len(cert_ids), "张")
+              for ident, name in [("cn.seunk.keep.monitor", "Keep Monitor"), ("cn.seunk.keep.shield", "Keep Shield")]:
+                  print("—", ident)
+                  if ident not in ids:
+                      d = call("POST", "/bundleIds", json={"data": {"type": "bundleIds",
+                               "attributes": {"identifier": ident, "name": name, "platform": "IOS"}}})
+                      if not d:
+                          continue
+                      ids[ident] = (d["data"]["id"], [])
+                      print("  建了 ID")
+                  bid, c = ids[ident]
+                  if "FAMILY_CONTROLS" not in c:
+                      d = call("POST", "/bundleIdCapabilities", json={"data": {"type": "bundleIdCapabilities",
+                               "attributes": {"capabilityType": "FAMILY_CONTROLS"},
+                               "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}}}}})
+                      print("  开 FAMILY_CONTROLS：", "成" if d else "没成")
+                  d = call("POST", "/profiles", json={"data": {"type": "profiles",
+                           "attributes": {"name": f"{name} AppStore {time.strftime('%m%d%H%M')}", "profileType": "IOS_APP_STORE"},
+                           "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}},
+                                             "certificates": {"data": [{"type": "certificates", "id": i} for i in cert_ids]}}}})
+                  if not d:
+                      continue
+                  raw = base64.b64decode(d["data"]["attributes"]["profileContent"]).decode("latin-1")
+                  m = re.search(r"<key>Entitlements</key>\s*<dict>(.*?)</dict>", raw, re.S)
+                  keys = re.findall(r"<key>([^<]+)</key>", m.group(1)) if m else []
+                  print("  描述文件权限键：", ", ".join(keys))
+                  print("  family-controls：", "有 ✅" if "com.apple.developer.family-controls" in keys else "没有 ✗")
           PY
