@@ -36,7 +36,7 @@
 
 ## 签名与密钥（已办）
 
-手动签名：用 App Store Connect API 申请的 Apple Distribution 证书＋App Store 描述文件（手机 `Keep AppStore`、手表各一份），到期 **2027-09-02**；原件在 `密钥与登录\ios-signing\`，仓库密钥见 `ios.yml` 里「落 App Store Connect 密钥」「装签名证书与描述文件」两步用到的名字。到期或换证书重跑申请脚本（CSR → `POST /v1/certificates` → `POST /v1/profiles`）。APNs 密钥在服务器 `.env`（`APNS_*`），仓里没有。Apple ID 密码不上任何服务器。
+手动签名：用 App Store Connect API 申请的 Apple Distribution 证书＋App Store 描述文件（手机 `Keep AppStore`、手表各一份），手机那份 TestFlight 班按名字现从 App Store Connect 取（取不到退回仓库密钥；12-09 起，主 App 改能力后跑 `gh workflow run asc-check.yml -f renew=true` 重做即可，`asc-check` 不带参数＝只读看套装 ID 能力与描述文件状态），到期 **2027-09-02**；原件在 `密钥与登录\ios-signing\`，仓库密钥见 `ios.yml` 里「落 App Store Connect 密钥」「装签名证书与描述文件」两步用到的名字。到期或换证书重跑申请脚本（CSR → `POST /v1/certificates` → `POST /v1/profiles`）。APNs 密钥在服务器 `.env`（`APNS_*`），仓里没有。Apple ID 密码不上任何服务器。
 
 ## 心愿单（寻提的，未排期）
 
