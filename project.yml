@@ -48,6 +48,7 @@ targets:
         UIViewControllerBasedStatusBarAppearance: true
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
+        KeepAppIdPrefix: "$(AppIdentifierPrefix)"   # 盖布（12-09）：共享钥匙串组名要团队前缀，代码从这里读
         # 健康原生化（09-08 寻定）：读健康库直推网关，取代快捷指令；位置只在推的时候取一次给天气
         NSHealthShareUsageDescription: Keep 读取你的睡眠、心率、步数等，只推给你自己的网关，不经第三方。
         NSHealthUpdateUsageDescription: Keep 不写入健康数据。
@@ -107,13 +108,23 @@ targets:
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true   # 新样本落库时后台叫醒（解锁后才读得到）
         com.apple.developer.weatherkit: true                      # 09-12：紫外线改读手机天气（Apple 天气）；能力在开发者网站手点、描述文件重做
+        com.apple.developer.family-controls: true                 # 12-09 盖布：克管手机（Distribution 已批，三个 ID 网页勾的）
+        # 和两个扩展共用盖布那组钥匙串；自己的 ID 排第一，原来存的登录口令照旧落在自己组里
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)cn.seunk.keep"
+          - "$(AppIdentifierPrefix)cn.seunk.keep.cover"
     dependencies:
       - sdk: HealthKit.framework
       - sdk: WeatherKit.framework
       - sdk: CoreLocation.framework
       - sdk: MapKit.framework
       - sdk: WatchConnectivity.framework
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+      - sdk: DeviceActivity.framework
       - target: KeepWatch                  # 手表端随手机包一起装（Embed Watch Content）
+      - target: KeepMonitor                # 盖布：到点盖／揭（12-09）
+      - target: KeepShield                 # 盖布：盖布的样子
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cn.seunk.keep
@@ -122,6 +133,75 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
         # 描述文件按目标各一份（09-10 加手表端后不能再在命令行统一指定）
         PROVISIONING_PROFILE_SPECIFIER: "Keep AppStore"
+
+  # 盖布（12-09 寻定「克管手机」）：两个扩展与 App 共用 Sources/Cover/CoverShared.swift。
+  # 套装 ID 网页上勾了 Family Controls；描述文件 asc-check renew 按名字做，ios.yml 现取。
+  KeepMonitor:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/Monitor
+      - path: Sources/Cover/CoverShared.swift
+    info:
+      path: Extensions/Monitor/Info.plist
+      properties:
+        CFBundleDisplayName: Keep
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        KeepAppIdPrefix: "$(AppIdentifierPrefix)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).CoverMonitor"
+    entitlements:
+      path: Extensions/Monitor/KeepMonitor.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)cn.seunk.keep.cover"
+    dependencies:
+      - sdk: DeviceActivity.framework
+      - sdk: ManagedSettings.framework
+      - sdk: FamilyControls.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cn.seunk.keep.monitor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        PROVISIONING_PROFILE_SPECIFIER: "Keep Monitor AppStore"
+
+  KeepShield:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Extensions/Shield
+      - path: Sources/Cover/CoverShared.swift
+    info:
+      path: Extensions/Shield/Info.plist
+      properties:
+        CFBundleDisplayName: Keep
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        KeepAppIdPrefix: "$(AppIdentifierPrefix)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).CoverShield"
+    entitlements:
+      path: Extensions/Shield/KeepShield.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)cn.seunk.keep.cover"
+    dependencies:
+      - sdk: ManagedSettings.framework
+      - sdk: ManagedSettingsUI.framework
+      - sdk: FamilyControls.framework
+      - sdk: DeviceActivity.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cn.seunk.keep.shield
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        PROVISIONING_PROFILE_SPECIFIER: "Keep Shield AppStore"
 
   # 手表端（09-10 寻定）：Xcode 14+ 单目标手表 App（没有 WatchKit 扩展那层）。
   # App ID cn.seunk.keep.watchkitapp 与描述文件由 密钥与登录\ios-signing\加手表.py 经 ASC 接口登记。

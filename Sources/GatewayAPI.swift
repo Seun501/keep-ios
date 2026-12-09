@@ -33,10 +33,20 @@ enum GatewayAPI {
     }
 
     /// 门的状态（/api/notes 顺带捎回：门关着时前端画门页+拦发送）
-    private struct DoorWrap: Decodable { var door: Door? }
-    static func door() async throws -> Door? {
+    /// 盖布（12-09）：网关设了 PHONE_COVER_HOURS 才有；covered 时带门页那份（到几点、克挂的话、她敲的那声、他的回话）
+    struct Cover: Decodable {
+        var hours: String?
+        var covered: Bool
+        var open_until: String?
+        var until: String?
+        var note: String?
+        var knock: Door.Words?
+        var reply: Door.Words?
+    }
+    private struct DoorWrap: Decodable { var door: Door?; var cover: Cover? }
+    static func door() async throws -> (door: Door?, cover: Cover?) {
         let w: DoorWrap = try await json("api/notes")
-        return w.door
+        return (w.door, w.cover)
     }
 
     /// 当前对话整段；解出来的同时落盘，下次冷启动先亮它
@@ -106,13 +116,14 @@ enum GatewayAPI {
         return try JSONDecoder().decode(Voice.self, from: data)
     }
 
-    static func chat(conversationId: String?, message: String, images: [String], knock: Bool = false, voice: Voice? = nil, bounceOK: Bool = false) -> AsyncThrowingStream<Event, Error> {
+    static func chat(conversationId: String?, message: String, images: [String], knock: Bool = false, cover: Bool = false, voice: Voice? = nil, bounceOK: Bool = false) -> AsyncThrowingStream<Event, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     var payload: [String: Any] = ["message": message, "images": images]
                     if let conversationId { payload["conversation_id"] = conversationId }
                     if knock { payload["knock"] = true }
+                    if cover { payload["cover"] = true }   // 盖布门页上敲的那声（12-09）
                     if bounceOK { payload["bounce_ok"] = true }   // 告诉网关这边接得住退回；不带的（手表/网页）她那句照旧留在正史   // 敲门：门关着时寻唯一能递进来的一句（08-30 寻定）
                     if let v = voice {   // 语音条元信息随消息落正史；二版带 orig（识别原文）+annotate（让网关照定稿标记号）
                         var vd: [String: Any] = ["url": v.url, "dur": v.dur, "tone": v.tone ?? "", "text": v.text ?? message]

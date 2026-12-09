@@ -24,6 +24,7 @@ enum CoverKit {
 
     /// 网关说的盖布状态。cover＝nil 表示网关没设盖布（拿不到读数别调这里）。
     static func sync(_ cover: GatewayAPI.Cover?) {
+        ud.set(cover?.hours ?? "", forKey: "cover.hoursShown")   // 设置页标题用，没授权也记
         guard ready else { return }
         guard let cover, let (s, e) = hours(cover.hours) else {
             center.stopMonitoring([CoverShared.night, CoverShared.reshield])
@@ -85,7 +86,7 @@ struct CoverScreen: View {
     @State private var picked = Preview.on ? Preview.screen == "coverdone" : CoverKit.keepPicked
     @State private var picking = false
     @State private var selection = CoverShared.selection() ?? FamilyActivitySelection()
-    @State private var hours: String = Preview.on ? "21:30-07:00" : (UserDefaults.standard.string(forKey: "cover.hours") ?? "")
+    @State private var hours: String = Preview.on ? "21:30-07:00" : (UserDefaults.standard.string(forKey: "cover.hoursShown") ?? "")
 
     var body: some View {
         ZStack {
@@ -115,7 +116,6 @@ struct CoverScreen: View {
                 Spacer()
             }
         }
-        .background(EdgeSwipe(onBack: onBack))
         .familyActivityPicker(isPresented: $picking, selection: $selection)
         .onChange(of: selection) { s in
             CoverShared.saveSelection(s)
