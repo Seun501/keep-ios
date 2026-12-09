@@ -57,6 +57,11 @@ jobs:
           for ident, (_, c) in ids.items():
               print(ident, "→", ", ".join(c) or "（无）")
 
+          prof = call("GET", "/profiles", params={"limit": 200, "fields[profiles]": "name,profileState,expirationDate,profileType"})
+          for x in prof["data"]:
+              a = x["attributes"]
+              print("描述文件", a["name"], "|", a["profileType"], "|", a["profileState"], "|", a["expirationDate"][:10])
+
           if os.environ.get("TRIAL") == "true":
               certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})
               cert_ids = [c["id"] for c in certs["data"]]
