@@ -11,6 +11,10 @@ on:
         description: "试开 Family Controls（建扩展 ID＋描述文件）"
         type: boolean
         default: false
+      renew:
+        description: "清掉作废的描述文件、重做「Keep AppStore」（主 App 改了能力后用）"
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -22,6 +26,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
           TRIAL: ${{ inputs.trial }}
+          RENEW: ${{ inputs.renew }}
         run: |
           pip install -q pyjwt cryptography requests
           python3 - <<'PY'
@@ -61,6 +66,23 @@ jobs:
           for x in prof["data"]:
               a = x["attributes"]
               print("描述文件", a["name"], "|", a["profileType"], "|", a["profileState"], "|", a["expirationDate"][:10])
+
+          if os.environ.get("RENEW") == "true":
+              for x in prof["data"]:
+                  if x["attributes"]["profileState"] == "INVALID":
+                      ok = call("DELETE", f"/profiles/{x['id']}") is not None
+                      print("删作废", x["attributes"]["name"], "成" if ok else "没成")
+              live = [x for x in prof["data"] if x["attributes"]["profileState"] == "ACTIVE"]
+              if not any(x["attributes"]["name"] == "Keep AppStore" for x in live):
+                  certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})
+                  d = call("POST", "/profiles", json={"data": {"type": "profiles",
+                           "attributes": {"name": "Keep AppStore", "profileType": "IOS_APP_STORE"},
+                           "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": ids["cn.seunk.keep"][0]}},
+                                             "certificates": {"data": [{"type": "certificates", "id": c["id"]} for c in certs["data"]]}}}})
+                  if d:
+                      raw = base64.b64decode(d["data"]["attributes"]["profileContent"]).decode("latin-1")
+                      m = re.search(r"<key>Entitlements</key>\s*<dict>(.*?)</dict>", raw, re.S)
+                      print("重做 Keep AppStore，权限键：", ", ".join(re.findall(r"<key>([^<]+)</key>", m.group(1)) if m else []))
 
           if os.environ.get("TRIAL") == "true":
               certs = call("GET", "/certificates", params={"filter[certificateType]": "DISTRIBUTION,IOS_DISTRIBUTION", "limit": 50})

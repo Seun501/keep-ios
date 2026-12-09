@@ -199,7 +199,24 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PW" "$KC" >/dev/null
           security find-identity -v -p codesigning "$KC"
           # 描述文件：Xcode 16+ 与旧路径各放一份，按 UUID 命名（手机一份、手表一份，09-10 起）
-          echo "${{ secrets.APPSTORE_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/keep.mobileprovision"
+          # 手机那份按名字现从 App Store Connect 取（12-09：主 App 加了 Family Controls，旧份作废；改能力后跑
+          # asc-check renew 重做就行，不用再换仓库密钥）；取不到退回仓库密钥里那份
+          python3 -m pip install -q --user --break-system-packages pyjwt cryptography requests >/dev/null 2>&1 || true
+          ASC_KEY_P8="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" OUT="$RUNNER_TEMP/keep.mobileprovision" python3 - <<'PY' \
+            || echo "${{ secrets.APPSTORE_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/keep.mobileprovision"
+          import base64, os, time, jwt, requests
+          now = int(time.time())
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+                           open(os.environ["ASC_KEY_P8"]).read(), algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
+          r = requests.get("https://api.appstoreconnect.apple.com/v1/profiles", timeout=60,
+                           params={"filter[name]": "Keep AppStore", "filter[profileState]": "ACTIVE", "limit": 5},
+                           headers={"Authorization": f"Bearer {tok}"})
+          r.raise_for_status()
+          data = r.json()["data"]
+          assert data, "没有 ACTIVE 的 Keep AppStore"
+          open(os.environ["OUT"], "wb").write(base64.b64decode(data[0]["attributes"]["profileContent"]))
+          print("手机描述文件：现取")
+          PY
           echo "${{ secrets.WATCH_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/watch.mobileprovision"
           echo "${{ secrets.WATCH_WIDGET_PROFILE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/widget.mobileprovision"   # 表盘复杂功能（09-15）
           for f in keep watch widget; do
