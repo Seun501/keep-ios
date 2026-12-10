@@ -12,6 +12,13 @@ enum CoverKit {
     static var keepPicked: Bool { !(CoverShared.selection()?.applicationTokens.isEmpty ?? true) }
     static var ready: Bool { supported && authorized && keepPicked }
 
+    /// 刚开 Keep 时系统的授权状态还没刷上来（先报没授权、过一会才是 approved）——12-10 寻报两步都勾了还每次弹。
+    /// 没就绪就等它一会（最多 2 秒）再下结论。
+    static func settled() async -> Bool {
+        for _ in 0..<10 where !ready { try? await Task.sleep(nanoseconds: 200_000_000) }
+        return ready
+    }
+
     static func requestAuth() async -> Bool {
         do { try await AuthorizationCenter.shared.requestAuthorization(for: .individual) } catch {
             PushRegistrar.diag("cover: auth failed \(error)")

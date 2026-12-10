@@ -209,8 +209,11 @@ final class ChatModel: ObservableObject {
             if coverDoor { coverLocalFallback() } else { door = nil }   // 连不上：盖布门留着（到点本机先开），克的门照旧收
             return
         }
+        if r.cover != nil, CoverKit.supported, !CoverKit.ready, !coverSetupShown, !(await CoverKit.settled()) {
+            PushRegistrar.diag("cover: setup card auth=\(CoverKit.authorized) picked=\(CoverKit.keepPicked)")
+            coverSetup = r.cover?.hours ?? ""; coverSetupShown = true
+        }
         CoverKit.sync(r.cover)
-        if let c = r.cover, CoverKit.supported, !CoverKit.ready, !coverSetupShown { coverSetup = c.hours ?? ""; coverSetupShown = true }
         if r.door?.closed == true {
             door = r.door; coverDoor = false
         } else if let c = r.cover, c.covered, CoverKit.ready {
