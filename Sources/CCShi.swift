@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import QuickLook
 
 /// 手机上的 CC师（10-27 寻定乙路线）：Keep → ke.seunk.cn/ccshi/…（Caddy 拿 App 口令问网关验过才放行）→ 反向隧道 → 腾讯机 ccx 小服务。
 /// 后端源码在 vault `项目/脚本/腾讯机/ccshi/server.py`。多个会话；每个会话的事件按 seq 递增，断线凭最后的 seq 接上。
@@ -617,7 +618,7 @@ struct CCBadge: View {
             }
         }
         if Preview.screen == "ccshidocs" {   // 截图班：文件汇总多摆几份
-            for (i, x) in [("pdf", "计量第五章讲义.pdf", ""), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", ""), ("text", "分工.txt", ""), ("pdf", "大数据审计评分细则.pdf", ""), ("html", "文件汇总设计.html", "")].enumerated() {
+            for (i, x) in [("pdf", "计量第五章讲义.pdf", ""), ("text", "开题报告初稿.md", ""), ("html", "按钮位置对比.html", ""), ("text", "分工.txt", ""), ("pdf", "大数据审计评分细则.pdf", ""), ("html", "文件汇总设计.html", ""), ("file", "分工.docx", "Word 版，存到文件里改")].enumerated() {
                 var e = CCEvent(seq: 900 + i, kind: "show"); e.ts = "2026-12-0\(7 + i / 2)T1\(i):2\(i):00+08:00"; e.file = "x"; e.type = x.0; e.name = x.1; e.title = x.2
                 events.append(e)
             }
@@ -915,6 +916,11 @@ struct CCShiSessionScreen: View {
                 let steps: [(Double, String, () -> Void)] = [(6, "focus", { focused = true }), (8.5, "plus", { tapPlus() }), (11, "focus", { focused = true }),
                                                              (13.5, "blur", { focused = false }), (16, "plus", { tapPlus() }), (18.5, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
                 for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
+            }
+            if Preview.on && Preview.screen == "ccshisave" {   // 截图班：预览页右上的存储钮（12-11）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    webDoc = CCWebDoc(title: "开题报告初稿.md", data: Data(CCMdHTML.page("# 开题报告初稿\n\n这是一份示例。").utf8), mime: "text/html", name: "开题报告初稿.md")
+                }
             }
             if Preview.on && ["ccshiinfo", "ccshiinfohit", "ccshiinfowake", "ccshimodel"].contains(Preview.screen) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { infoOpen = true; modelOpen = Preview.screen == "ccshimodel" }
@@ -2389,7 +2395,40 @@ struct CCFullImage: View {
     }
 }
 
-struct CCWebDoc: Identifiable { let id = UUID(); let title: String; let data: Data; let mime: String }
+/// name/raw：存下来用的原名与原字节（md 预览的是排好版的 HTML，存的还是 md；12-11 寻）
+struct CCWebDoc: Identifiable { let id = UUID(); let title: String; let data: Data; let mime: String; var name = ""; var raw: Data? = nil }
+
+/// 存文件：写进临时目录（用原名）→ 系统分享单（存储到「文件」、隔空投送、微信…）；看不了的格式用系统预览（右上自带分享）（12-11 寻）
+enum CCSave {
+    static func url(_ name: String, _ data: Data) -> URL? {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccshi-send/" + UUID().uuidString, isDirectory: true)
+        let safe = name.replacingOccurrences(of: "/", with: "_")
+        let u = dir.appendingPathComponent(safe.isEmpty ? "文件" : safe)
+        do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); try data.write(to: u) } catch { return nil }
+        return u
+    }
+    @MainActor static func share(_ name: String, _ data: Data) {
+        guard let u = url(name, data), let top = PhotoPickerBridge.topVC() else { return }
+        let vc = UIActivityViewController(activityItems: [u], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController {   // iPad 要个锚
+            pop.sourceView = top.view; pop.sourceRect = CGRect(x: top.view.bounds.maxX - 60, y: 50, width: 1, height: 1)
+        }
+        top.present(vc, animated: true)
+    }
+    @MainActor static func quickLook(_ name: String, _ data: Data) {
+        guard let u = url(name, data), let top = PhotoPickerBridge.topVC() else { return }
+        let ql = QLPreviewController(); let src = QLSource(u); ql.dataSource = src
+        QLSource.current = src   // dataSource 是弱引用，留一份到下次打开
+        top.present(ql, animated: true)
+    }
+    final class QLSource: NSObject, QLPreviewControllerDataSource {
+        @MainActor static var current: QLSource?
+        let u: URL
+        init(_ u: URL) { self.u = u }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { u as NSURL }
+    }
+}
 
 struct CCShowCard: View {
     let sid: String
@@ -2406,7 +2445,7 @@ struct CCShowCard: View {
                         Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.name ?? "文件").font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
-                            Text((event.type ?? "").uppercased() + " · 点开预览").font(Theme.mono(11.5)).foregroundColor(Theme.muted)
+                            Text(Self.tag(event) + " · 点开预览").font(Theme.mono(11.5)).foregroundColor(Theme.muted)
                         }
                         Spacer()
                     }
@@ -2428,16 +2467,24 @@ struct CCShowCard: View {
     @MainActor private func open() async {
         if let d = await Self.doc(sid, event) { onOpen(d) }
     }
-    /// 取一份递来的文件、配好怎么看（聊天里的卡和文件汇总共用）
+    /// 卡上的格式字：看不了的那类（type=file）报扩展名，DOCX、XLSX…
+    static func tag(_ e: CCEvent) -> String {
+        guard e.type == "file" else { return (e.type ?? "").uppercased() }
+        let x = ((e.name ?? "") as NSString).pathExtension.uppercased()
+        return x.isEmpty ? "FILE" : x
+    }
+    /// 取一份递来的文件、配好怎么看（聊天里的卡和文件汇总共用）；type=file（docx/xlsx/zip…）直接交给系统预览、不回 doc
     @MainActor static func doc(_ sid: String, _ event: CCEvent) async -> CCWebDoc? {
         guard let f = event.file, let d = await CCShiAPI.file(sid, f) else { return nil }
+        let name = event.name ?? f
+        if event.type == "file" { CCSave.quickLook(name, d); return nil }
         let title = (event.title?.isEmpty == false ? event.title : event.name) ?? ""
         // md 照文件页那样排版看（10-28 寻：递过来的 md 是裸字）；服务端把 .md/.txt 都记成 text，按文件名分
         if (event.name ?? "").lowercased().hasSuffix(".md"), let s = String(data: d, encoding: .utf8) {
-            return CCWebDoc(title: title, data: Data(CCMdHTML.page(s).utf8), mime: "text/html")
+            return CCWebDoc(title: title, data: Data(CCMdHTML.page(s).utf8), mime: "text/html", name: name, raw: d)
         }
         let mime = event.type == "html" ? "text/html" : (event.type == "pdf" ? "application/pdf" : "text/plain")
-        return CCWebDoc(title: title, data: d, mime: mime)
+        return CCWebDoc(title: title, data: d, mime: mime, name: name, raw: d)
     }
 }
 
@@ -2552,6 +2599,12 @@ struct CCWebSheet: View {
             HStack {
                 Text(doc.title).font(Theme.round(14)).foregroundColor(Theme.muted).lineLimit(1)
                 Spacer()
+                if !doc.name.isEmpty {   // 存进「文件」／转电脑（12-11 寻）
+                    Button { CCSave.share(doc.name, doc.raw ?? doc.data) } label: {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .medium)).foregroundColor(Theme.accent)
+                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    }.buttonStyle(.plain).padding(.trailing, 6)
+                }
                 Button("完成") { dismiss() }.font(Theme.round(15)).foregroundColor(Theme.accent)
             }
             .padding(.horizontal, 18).frame(height: 50)
@@ -2691,11 +2744,12 @@ struct CCFilesScreen: View {
             guard let d = await CCShiAPI.fsFile(p) else { err = "看不了 \(it.name)"; return }
             let ext = (it.name as NSString).pathExtension.lowercased()
             if ext == "md", let s = String(data: d, encoding: .utf8) {
-                doc = CCWebDoc(title: it.name, data: Data(CCMdHTML.page(s).utf8), mime: "text/html")
+                doc = CCWebDoc(title: it.name, data: Data(CCMdHTML.page(s).utf8), mime: "text/html", name: it.name, raw: d)
             } else {
                 let mime = ["html": "text/html", "htm": "text/html", "pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg",
-                            "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"][ext] ?? "text/plain"
-                doc = CCWebDoc(title: it.name, data: d, mime: mime)
+                            "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"][ext]
+                if mime == nil && String(data: d, encoding: .utf8) == nil { CCSave.quickLook(it.name, d); return }   // docx/xlsx 这类交给系统预览
+                doc = CCWebDoc(title: it.name, data: d, mime: mime ?? "text/plain", name: it.name, raw: d)
             }
         }
     }
