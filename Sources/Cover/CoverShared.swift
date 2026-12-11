@@ -18,12 +18,15 @@ enum CoverShared {
     // MARK: 盖／揭
 
     static func shield() {
-        let keep = selection()?.applicationTokens ?? []
-        store.shield.applicationCategories = .all(except: keep)
+        let sel = selection()
+        store.shield.applicationCategories = .all(except: sel?.applicationTokens ?? [])
+        // Safari 不在 App 分类里，按分类盖不住（12-11 寻发现）：网页按分类全盖，Safari 一打开网页就是盖布
+        store.shield.webDomainCategories = .all(except: sel?.webDomainTokens ?? [])
     }
 
     static func unshield() {
         store.shield.applicationCategories = nil
+        store.shield.webDomainCategories = nil
     }
 
     // MARK: 共享钥匙串
