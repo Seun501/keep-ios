@@ -2445,7 +2445,7 @@ struct CCShowCard: View {
                         Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.name ?? "文件").font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
-                            Text(Self.tag(event) + " · 点开预览").font(Theme.mono(11.5)).foregroundColor(Theme.muted)
+                            Text(Self.tag(event)).font(Theme.mono(11.5)).foregroundColor(Theme.muted)   // 只留格式（12-11 寻：「· 点开预览」冗余）
                         }
                         Spacer()
                     }
