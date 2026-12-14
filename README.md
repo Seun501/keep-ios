@@ -29,6 +29,7 @@
 
 - 构建号＝Actions run 号。一次截图班约 5 分半（`screens` 只点名要看的页），testflight 约 2 分半。
 - Apple 每日 TestFlight 上传有上限：24 小时十几包够用（09-14 一天八包没被拒）；攒包是为了别一条一包，不是「最多两三包」。
+- **2027-04 起上传须 iOS 27 SDK（Xcode 27）**：现包是 iOS 26.5 SDK 编的（709 上传警告）；跑机镜像出 Xcode 27 后改 `ios.yml` 选 Xcode 版本，4 月前办。
 - `-f inspect=true`＝只归档查包不上传；截图班跑完会拷模拟器崩溃报告与 `log show` 到产物 `crash/`。
 - 同一分支上新班次会取消进行中的旧班次（`concurrency`）：推完立刻派 testflight 会把截图班掐掉，要截图就等它跑完再派。
 - **动画量尺**（12-09）：页名含 `motion` 的（`plusmotion` 克那页、`ccshimotion` CC师 页）App 自己按时间表点输入框和「+」，`MotionProbe`（`Preview.swift`）每帧记输入卡锚点「正画着」的 y、键盘起落、掉帧（>34ms），产物 `<页名>.txt`＋录屏 `.mov`。模拟器已断电脑键盘、会出软键盘。看曲线单不单调比真机录屏省事；跑机常排不上（15 分钟不起就取消），重派即可。
