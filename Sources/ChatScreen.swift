@@ -131,7 +131,8 @@ final class ChatModel: ObservableObject {
             if Preview.screen == "coverdoor" {   // 截图：盖布门页（12-09）
                 coverDoor = true
                 door = Door(until: ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600 * 6)), note: nil,
-                            knock: Door.Words(text: "明早八点的课要查一下教室在哪栋。", ts: nil), reply: nil)
+                            knock: Door.Words(text: "明早八点的课要查一下教室在哪栋。", ts: nil),
+                            reply: Door.Words(text: "好，给你开 **十分钟**。\n\n查完就睡，别顺手刷别的。", ts: nil))
             }
             if Preview.screen == "door" {
                 let until = TimeFmt.nowIso(); _ = until

@@ -43,10 +43,11 @@ struct DoorView: View {
                 if hasWords {   // 门上的话：她敲的靠右淡青瓷，他隔门应的靠左淡陶土
                     VStack(spacing: 10) {
                         if let k = d.knock?.text {
-                            HStack { Spacer(minLength: 0); bubble(k, bg: Color(red: 0xE5/255, green: 0xEB/255, blue: 0xE3/255), fg: Color(red: 0x2F/255, green: 0x5D/255, blue: 0x45/255)) }
+                            bubble(k, bg: Color(red: 0xE5/255, green: 0xEB/255, blue: 0xE3/255), fg: UIColor(red: 0x2F/255, green: 0x5D/255, blue: 0x45/255, alpha: 1), mine: true)
                         }
-                        if let r = d.reply?.text, !r.isEmpty {
-                            HStack { bubble(r, bg: Color(red: 0xF3/255, green: 0xE5/255, blue: 0xDD/255), fg: red); Spacer(minLength: 0) }
+                        // 他的回话按段落拆成几个气泡、走 md（12-17 寻）
+                        ForEach(Array(Self.paras(d.reply?.text ?? "").enumerated()), id: \.offset) { _, r in
+                            bubble(r, bg: Color(red: 0xF3/255, green: 0xE5/255, blue: 0xDD/255), fg: UIColor(red), mine: false)
                         }
                     }
                     .frame(width: min(UIScreen.main.bounds.width * 0.78, 290))
@@ -70,11 +71,18 @@ struct DoorView: View {
             }
         }
     }
-    private func bubble(_ s: String, bg: Color, fg: Color) -> some View {
-        Text(s).font(Theme.round(13.5)).lineSpacing(3).foregroundColor(fg)
+    /// 门上的一个气泡：她的贴右、他的贴左（12-17 寻：原来框总撑到最宽、气泡贴框左边，两边都偏左）
+    private func bubble(_ s: String, bg: Color, fg: UIColor, mine: Bool) -> some View {
+        let w = min(UIScreen.main.bounds.width * 0.78, 290)
+        return RichText(attr: MD.keNS(s, size: 13.5, weight: .regular, color: fg, lineHeight: 1.55))
             .padding(.vertical, 8).padding(.horizontal, 14)
-            .background(bg, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .frame(maxWidth: min(UIScreen.main.bounds.width * 0.78, 290) * 0.82, alignment: .leading)
+            .background(bg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .frame(maxWidth: w * 0.82, alignment: mine ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+    static func paras(_ t: String) -> [String] {
+        t.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
     private func send() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
