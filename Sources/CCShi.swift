@@ -362,7 +362,6 @@ struct CCShiListScreen: View {
         .background(Theme.card, in: RoundedRectangle(cornerRadius: tinted ? 14 : 18, style: .continuous))
         .overlay { if s.id == selected { RoundedRectangle(cornerRadius: tinted ? 14 : 18, style: .continuous).fill(Theme.accent.opacity(0.09)).allowsHitTesting(false) } }
         .contentShape(Rectangle())
-        .onTapGesture { if swiped != nil { withAnimation(.easeOut(duration: 0.2)) { swiped = nil } } else { onOpen(s.id) } }   // 有卡开着时点卡片＝收起
     }
 
     /// 左滑露出改名／归档（10-28 寻：长按的系统菜单不像 Keep）。图标 Lucide pencil／archive，淡底深色、不描边
@@ -372,7 +371,8 @@ struct CCShiListScreen: View {
                     ("tool-pencil", "改名", { newTitle = s.title; renaming = s; swiped = nil }),
                     ("tool-archive", s.archived == true ? "移出归档" : "归档",
                      { swiped = nil; Task { await CCShiAPI.archive(s.id, s.archived != true); await m.load() } }),
-                ])
+                ],
+                onTap: { if swiped != nil { withAnimation(.easeOut(duration: 0.2)) { swiped = nil } } else { onOpen(s.id) } })   // 有卡开着时点卡片＝收起
     }
 
     private func newSession() async {
@@ -419,11 +419,14 @@ struct CCRenameSheet: View {
 }
 
 /// 左滑露出一排圆钮（照记忆页 SwipeDelete 的手势：横向拖过一半就开，点卡片收起）
+/// 横拖走 UIKit 的 pan（12-26）：SwiftUI 的 DragGesture 挂在滚动区里的卡片上，会把竖滑也吃掉——会话多到一屏放不下时整页滑不动（12-23 寻）。
+/// UIKit 这只开头就看方向，竖着的立刻让给滚动；点按也一并由它收（盖在卡片上，SwiftUI 的点按收不到）
 struct CCSwipe<Content: View>: View {
     @Binding var open: Bool
     @ViewBuilder var content: () -> Content
     var actions: [(String, String, () -> Void)]
-    @GestureState private var drag: CGFloat = 0   // 手势被滚动抢走时自己归零，卡片不会卡在半路
+    var onTap: () -> Void = {}
+    @State private var drag: CGFloat = 0
     private var w: CGFloat { CGFloat(actions.count) * 54 + 6 }
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -442,20 +445,51 @@ struct CCSwipe<Content: View>: View {
             .padding(.trailing, 2)
             .opacity(open || drag < 0 ? 1 : 0)
             content()
+                .overlay(HPanCatcher(onChange: { drag = $0 }, onEnd: { t, fling0 in
+                    // 10-30：按松手时的「甩」算，轻轻一甩也停得住；过三分之一就开
+                    let at = (open ? -w : 0) + t
+                    let fling = (open ? -w : 0) + fling0
+                    withAnimation(.easeOut(duration: 0.2)) { open = min(at, fling) < -w / 3 && !(open && fling > -w * 2 / 3); drag = 0 }
+                }, onTap: onTap))
                 .offset(x: min(0, max(-w - 20, (open ? -w : 0) + drag)))
-                .simultaneousGesture(DragGesture(minimumDistance: 10).updating($drag) { v, st, _ in
-                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                    st = v.translation.width
-                }.onEnded { v in
-                    // 10-30：按松手时的「甩」算（predictedEnd），轻轻一甩也停得住；过三分之一就开
-                    guard abs(v.translation.width) > abs(v.translation.height) * 0.8 else { return }
-                    let at = (open ? -w : 0) + v.translation.width
-                    let fling = (open ? -w : 0) + v.predictedEndTranslation.width
-                    withAnimation(.easeOut(duration: 0.2)) { open = min(at, fling) < -w / 3 && !(open && fling > -w * 2 / 3) }
-                })
         }
         .fixedSize(horizontal: false, vertical: true)
-        .animation(.easeOut(duration: 0.2), value: drag == 0)
+    }
+}
+
+/// 只认横拖的 pan＋点按（盖在卡片上）。竖着起手 shouldBegin 就回 false，滚动区照常滚
+struct HPanCatcher: UIViewRepresentable {
+    var onChange: (CGFloat) -> Void
+    var onEnd: (_ translation: CGFloat, _ predicted: CGFloat) -> Void
+    var onTap: () -> Void
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(); v.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coord.pan(_:)))
+        pan.delegate = context.coordinator
+        v.addGestureRecognizer(pan)
+        v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coord.tap)))
+        return v
+    }
+    func updateUIView(_ v: UIView, context: Context) { context.coordinator.p = self }
+    func makeCoordinator() -> Coord { Coord(self) }
+    final class Coord: NSObject, UIGestureRecognizerDelegate {
+        var p: HPanCatcher
+        init(_ p: HPanCatcher) { self.p = p }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let pan = g as? UIPanGestureRecognizer else { return true }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y)
+        }
+        @objc func pan(_ g: UIPanGestureRecognizer) {
+            let t = g.translation(in: g.view).x
+            switch g.state {
+            case .changed: p.onChange(t)
+            case .ended: p.onEnd(t, t + g.velocity(in: g.view).x * 0.2)
+            case .cancelled, .failed: p.onEnd(t, t)
+            default: break
+            }
+        }
+        @objc func tap() { p.onTap() }
     }
 }
 
@@ -763,6 +797,8 @@ struct CCShiSessionScreen: View {
             VStack(spacing: 0) {
                 PadHeaderEdge { header }.zIndex(2)   // iPad：顶栏顶满会话栏右边，跟着一起滑（11-24 寻）；zIndex：顶栏里的 Clawd 画框超出顶栏，别被消息流盖住
                 ZStack(alignment: .bottom) {
+                    // 内容宽钉成滚动区的宽（12-26）：某段里撑不开的长行（Bash 命令、长路径）会把整个滚动区连同顶栏、输入框一起撑得比屏宽（12-23 寻截图）
+                    GeometryReader { geo in
                     ScrollViewReader { proxy in
                         ScrollView {
                             // 非懒（10-28 寻：起键盘偶发整页抬到白屏）：懒列表行高是估的，scrollTo 底会冲过头——克主页 09-05 同一个坑。
@@ -788,7 +824,7 @@ struct CCShiSessionScreen: View {
                                 Color.clear.frame(height: 8).id("bottom")
                             }
                             .padding(.horizontal, 18).padding(.top, 6)
-                            .frame(maxWidth: readWidth).frame(maxWidth: .infinity)
+                            .frame(maxWidth: readWidth, alignment: .leading).frame(width: geo.size.width, alignment: readWidth < geo.size.width ? .center : .leading)   // 撑出去的那块只往右出、截在自己那儿，左边不缩进屏外
                             // 同克主页那只观察者（10-28 寻：键盘起收太硬）：染指示条、键盘动画里逐帧钉底；顺带记她在不在底部——只认她亲手滚的
                             .background(ScrollObserver(name: "ccsess") { y, ch, vh in
                                 // 往上翻到最上面四分之一就自动往前接 40 段（11-24 寻：别等点「更早的」）；接完把偏移补上新长出来的高，眼前的字不跳
@@ -847,6 +883,7 @@ struct CCShiSessionScreen: View {
                                 .transition(.opacity.combined(with: .scale(scale: 0.82)))
                             }
                         }
+                    }
                     }
                     // 小 Clawd（11-24 寻：照搬克那页）：iPad 在正文两边留白溜达；手机蹲在顶栏圈圈左边（11-25 寻），我干活时打字、出错警觉
                     if UIDevice.isPad || Preview.screen.hasPrefix("ipad") {
@@ -2419,7 +2456,46 @@ enum CCSave {
         guard let u = url(name, data), let top = PhotoPickerBridge.topVC() else { return }
         let ql = QLPreviewController(); let src = QLSource(u); ql.dataSource = src
         QLSource.current = src   // dataSource 是弱引用，留一份到下次打开
-        top.present(ql, animated: true)
+        let host = QLHost(ql, name: name, data: data)
+        host.modalPresentationStyle = .fullScreen
+        top.present(host, animated: true)
+    }
+    /// 系统预览套一层：叉和分享是我们自己的圆钮，钉在上面（12-25 寻：裸弹 QLPreviewController，点一下内容工具栏藏起来、叉就再也点不回来）
+    final class QLHost: UIViewController {
+        let ql: QLPreviewController; let name: String; let data: Data
+        init(_ ql: QLPreviewController, name: String, data: Data) { self.ql = ql; self.name = name; self.data = data; super.init(nibName: nil, bundle: nil) }
+        required init?(coder: NSCoder) { fatalError() }
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = UIColor(Theme.bg)
+            addChild(ql)
+            ql.view.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(ql.view)
+            ql.didMove(toParent: self)
+            let close = UIButton(type: .system), share = UIButton(type: .system)
+            GlassButton.style(close, symbol: "xmark", size: 17, weight: .regular, fill: nil, fg: Theme.uiText)
+            GlassButton.style(share, symbol: "square.and.arrow.up", size: 17, weight: .regular, fill: nil, fg: Theme.uiText)
+            close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+            share.addAction(UIAction { [weak self] _ in self?.shareTap(share) }, for: .touchUpInside)
+            for b in [close, share] { b.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(b) }
+            let g = view.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                ql.view.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 8),
+                ql.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                ql.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                ql.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                close.topAnchor.constraint(equalTo: g.topAnchor, constant: 6),
+                close.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 16),
+                share.centerYAnchor.constraint(equalTo: close.centerYAnchor),
+                share.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16),
+            ] + [close, share].flatMap { [$0.widthAnchor.constraint(equalToConstant: 42), $0.heightAnchor.constraint(equalToConstant: 42)] })
+        }
+        private func shareTap(_ b: UIButton) {
+            guard let u = CCSave.url(name, data) else { return }
+            let vc = UIActivityViewController(activityItems: [u], applicationActivities: nil)
+            if let pop = vc.popoverPresentationController { pop.sourceView = b; pop.sourceRect = b.bounds }   // iPad 要个锚
+            present(vc, animated: true)
+        }
     }
     final class QLSource: NSObject, QLPreviewControllerDataSource {
         @MainActor static var current: QLSource?

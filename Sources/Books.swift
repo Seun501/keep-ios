@@ -184,13 +184,13 @@ final class BooksModel: ObservableObject {
         do { _ = try await api("api/books/staging/\(b.id)/reject", method: "POST"); batch = nil; pending = []; rejectArmed = false; await loadBooks() }
         catch { mode = .error(error.localizedDescription, canReject: true) }
     }
-    func publish(category: String, tags: String, sameWork: Bool) async -> String? {
+    func publish(category: String, tags: String, sameWork: Bool, title: String = "", author: String = "") async -> String? {
         guard let b = batch else { return nil }
         if selected.isEmpty { return "至少勾选一个版本上架。" }
         let t = tags.components(separatedBy: CharacterSet(charactersIn: "，,")).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         mode = .working("正在上架…", "原文件、书架页和验书结果都会收好")
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["selected_ids": Array(selected), "category": category, "tags": t, "same_work": sameWork])
+            let body = try JSONSerialization.data(withJSONObject: ["selected_ids": Array(selected), "category": category, "tags": t, "same_work": sameWork, "title": title, "author": author])
             _ = try await api("api/books/staging/\(b.id)/publish", method: "POST", body: body, json: true)
             batch = nil; pending = []; await loadBooks(); return nil
         } catch { mode = .report; return error.localizedDescription }
@@ -225,6 +225,13 @@ struct BooksScreen: View {
     @State private var pubTags = ""
     @State private var pubSame = true
     @State private var pubError = ""
+    @State private var tagsFocused = false
+    @State private var pubTitle = ""        // 书名／作者：自动认的有时不对，这里能改（12-20 寻）；没动过就不送，各版本保留各自认出的
+    @State private var pubAuthor = ""
+    @State private var titleFocused = false
+    @State private var authorFocused = false
+    @State private var prefillFor = ""      // 哪批验书报告填过初值
+    @State private var prefill = ("", "")
 
     var body: some View {
         ZStack {
@@ -469,6 +476,8 @@ struct BooksScreen: View {
                     ForEach(r.books ?? []) { bk in SampleDisclosure(bk: bk) }
                 }.padding(.top, 15)
                 VStack(alignment: .leading, spacing: 11) {
+                    field("书名", $pubTitle, $titleFocused, "书名")
+                    field("作者", $pubAuthor, $authorFocused, "作者")
                     VStack(alignment: .leading, spacing: 5) {
                         Text("主要分类").font(Theme.round(12)).foregroundColor(Theme.muted).padding(.leading, 2)
                         Menu {
@@ -483,7 +492,7 @@ struct BooksScreen: View {
                     }
                     VStack(alignment: .leading, spacing: 5) {
                         Text("标签（用逗号隔开）").font(Theme.round(12)).foregroundColor(Theme.muted).padding(.leading, 2)
-                        PlainField(text: $pubTags, focused: .constant(false), placeholder: "例如：共读，唯识，待读", font: Theme.uiSys(14))
+                        PlainField(text: $pubTags, focused: $tagsFocused, placeholder: "例如：共读，唯识，待读", font: Theme.uiSys(14), returnKey: .done, onSubmit: { tagsFocused = false })   // 原来焦点写死 false：打一个字一重画就把键盘收了（12-20 寻）
                             .frame(height: 18).padding(EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 12))
                             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border, lineWidth: 1))
@@ -503,11 +512,31 @@ struct BooksScreen: View {
                 HStack(spacing: 9) {
                     btn(m.rejectArmed ? "确认打回" : "打回") { Task { await m.reject() } }
                     btn(ocrPending > 0 ? "待校对" : "上架", primary: true, disabled: ocrPending > 0) {
-                        Task { pubError = await m.publish(category: pubCategory, tags: pubTags, sameWork: pubSame) ?? "" }
+                        let t = pubTitle.trimmingCharacters(in: .whitespaces), a = pubAuthor.trimmingCharacters(in: .whitespaces)
+                        Task { pubError = await m.publish(category: pubCategory, tags: pubTags, sameWork: pubSame,
+                                                          title: t == prefill.0 ? "" : t, author: a == prefill.1 ? "" : a) ?? "" }
                     }
                 }.padding(.top, 18)
             }
+            .onAppear { fillTitle(b) }
+            .onChange(of: b.id) { _ in fillTitle(b) }
         } else { errorView("没有找到验书报告", true) }
+    }
+    /// 书名／作者初值：推荐那版认出来的
+    private func fillTitle(_ b: Batch) {
+        guard prefillFor != b.id, let r = b.report else { return }
+        let bk = (r.books ?? []).first { $0.id == r.recommendedId } ?? r.books?.first
+        prefill = ((bk?.title ?? "").trimmingCharacters(in: .whitespaces), (bk?.author ?? "").trimmingCharacters(in: .whitespaces))
+        pubTitle = prefill.0; pubAuthor = prefill.1; prefillFor = b.id
+    }
+    private func field(_ label: String, _ text: Binding<String>, _ focused: Binding<Bool>, _ ph: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label).font(Theme.round(12)).foregroundColor(Theme.muted).padding(.leading, 2)
+            PlainField(text: text, focused: focused, placeholder: ph, font: Theme.uiSys(14), returnKey: .done, onSubmit: { focused.wrappedValue = false })
+                .frame(height: 18).padding(EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 12))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border, lineWidth: 1))
+        }
     }
     private func versionCard(_ bk: Batch.Report.RBook, recommended: Bool) -> some View {
         let on = m.selected.contains(bk.id)

@@ -283,15 +283,9 @@ struct SwipeDelete<Content: View>: View {
             .opacity(open || drag < 0 ? 1 : 0)
             content()
                 .offset(x: min(0, max(-w - 20, (open ? -w : 0) + drag)))
-                .simultaneousGesture(DragGesture(minimumDistance: 14).onChanged { v in
-                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                    drag = v.translation.width
-                }.onEnded { v in
-                    if abs(v.translation.width) > abs(v.translation.height) {
-                        withAnimation(.easeOut(duration: 0.2)) { open = (open ? -w : 0) + v.translation.width < -w / 2; drag = 0 }
-                    } else { drag = 0 }
-                })
-                .onTapGesture { if open { withAnimation(.easeOut(duration: 0.2)) { open = false } } }
+                .overlay(HPanCatcher(onChange: { drag = $0 }, onEnd: { t, _ in
+                    withAnimation(.easeOut(duration: 0.2)) { open = (open ? -w : 0) + t < -w / 2; drag = 0 }
+                }, onTap: { if open { withAnimation(.easeOut(duration: 0.2)) { open = false } } }))   // 横拖走 UIKit（12-26，同 CCSwipe：DragGesture 会吃掉竖滑）
         }
         .fixedSize(horizontal: false, vertical: true)
     }

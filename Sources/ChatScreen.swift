@@ -160,12 +160,33 @@ final class ChatModel: ObservableObject {
         }
     }
 
+    /// 发出去、服务器还没确认的那几条（12-26）：上一轮收尾对账、摸脉重拉拿到的正史可能是她发这句之前拉的，
+    /// 整段换上去会把刚画的气泡冲掉，等克回完再对一次账才回来（12-23 寻：他刚回我就发，我那条消失一阵）。换正史时把它们接在末尾，正史里有了再放下
+    private var echoes: [Msg] = []
+    private func withEchoes(_ server: [Msg]) -> [Msg] {
+        let now = Date()
+        echoes.removeAll { e in
+            if let t = e.ts.flatMap(TimeFmt.parse), now.timeIntervalSince(t) > 300 { return true }   // 五分钟还没对上就不再硬留
+            let et = e.ts.flatMap(TimeFmt.parse)
+            return server.suffix(40).contains { m in
+                guard m.role == "user" else { return false }
+                if let et, let mt = m.ts.flatMap(TimeFmt.parse), mt < et.addingTimeInterval(-120) { return false }   // 比这句早得多的旧话不算
+                return (m.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == (e.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines) || (e.voice != nil && m.voice != nil) || ((e.content ?? "").isEmpty && (m.images?.count ?? 0) == (e.images?.count ?? 0))
+            }
+        }
+        return echoes.isEmpty ? server : server + echoes
+    }
+    private func dropEcho(ts: String?) {
+        echoes.removeAll { $0.ts == ts }
+        if let i = msgs.lastIndex(where: { $0.role == "user" && $0.ts == ts }) { msgs.remove(at: i) }
+    }
+
     private var staged = false   // 冷启动分两段排过了没
     private func apply(_ conv: ConversationPayload) {
         // 09-27 寻「看上面的消息老被拽回最底」：摸脉重拉时她手动加载过的更早几天别收回去（同一窗、只往后长才留）
         let keepFrom = (staged && conv.id == conversationId && conv.messages.count >= msgs.count) ? renderFrom : Int.max
         conversationId = conv.id
-        msgs = conv.messages
+        msgs = withEchoes(conv.messages)
         let full = min(Self.recentStart(msgs), keepFrom)
         lastPulse = Pulse(n: msgs.count, ts: msgs.last?.ts ?? "")
         // 09-21 寻「开屏大半白纸」：两天有七百多条（09-20/21 各三四百），一次排完第一帧要等好几秒。
@@ -374,8 +395,8 @@ final class ChatModel: ObservableObject {
                 }
             }
         }
-        let echoAt = msgs.count, echoTs = um.ts
-        msgs.append(um)
+        let echoTs = um.ts
+        msgs.append(um); echoes.append(um)
         rebuild()
         live = LiveTurn()
         PushRegistrar.diag("chat: send")
@@ -404,7 +425,7 @@ final class ChatModel: ObservableObject {
             } catch GatewayAPI.Failure.door(let until, let note) {
                 // 克把门关上了：撤下刚画的那条，字还给输入框（网页同款），门页自己升起来
                 door = Door(until: until, note: note, knock: nil, reply: nil)
-                msgs.removeLast(); rebuild()
+                dropEcho(ts: echoTs); rebuild()
                 bounced = Bounce(text: text, images: images)
                 await refreshDoor()
             } catch GatewayAPI.Failure.unauthorized {
@@ -427,7 +448,7 @@ final class ChatModel: ObservableObject {
                 var conv = try? await GatewayAPI.conversation(id)
                 if conv == nil { try? await Task.sleep(nanoseconds: 1_000_000_000); conv = try? await GatewayAPI.conversation(id) }
                 if let conv {
-                    msgs = conv.messages
+                    msgs = withEchoes(conv.messages)
                     renderFrom = min(renderFrom, max(0, msgs.count - 1))
                     lastPulse = Pulse(n: msgs.count, ts: msgs.last?.ts ?? "")
                     rebuild()
@@ -435,7 +456,7 @@ final class ChatModel: ObservableObject {
             }
             // 网关撤了她那句（登录票过期/额度到顶这类，克没见过）：正史重拉已经没有它；拉不到就自己撤回显。字退回输入框，弹笺说为什么
             if let why = bounceWhy {
-                if msgs.indices.contains(echoAt), msgs[echoAt].role == "user", msgs[echoAt].ts == echoTs { msgs.remove(at: echoAt); rebuild() }
+                dropEcho(ts: echoTs); rebuild()
                 bounced = Bounce(text: text, images: images, why: why)
                 PushRegistrar.diag("chat: gateway bounced chars=\(text.count)")
                 return
@@ -443,10 +464,9 @@ final class ChatModel: ObservableObject {
             // 没回过事件就断了：正史里最后一条她的话不是这句＝没送到，撤下回显、字退回输入框。
             // 正史也拉不到（网还断着）同样退回——宁可她看见重发，也别吞掉她写的字。
             if lost {
-                let landed = msgs.count > echoAt && msgs.last(where: { $0.role == "user" })?.content == text
-                    && msgs.last(where: { $0.role == "user" })?.ts != echoTs
+                let landed = !echoes.contains { $0.ts == echoTs }   // 对账时正史里认出了这句，回显就已放下
                 if !landed {
-                    if msgs.indices.contains(echoAt), msgs[echoAt].role == "user", msgs[echoAt].ts == echoTs { msgs.remove(at: echoAt); rebuild() }
+                    dropEcho(ts: echoTs); rebuild()
                     bounced = Bounce(text: text, images: images)
                     PushRegistrar.diag("chat: bounced back to composer chars=\(text.count)")
                 }
@@ -1464,7 +1484,7 @@ final class EmbeddedPickerVC: UIViewController, UIGestureRecognizerDelegate {
         // 09-22 寻发来系统全屏态的头做参考：左圆圈 ✕、右圆圈 ✓（勾了赤陶、没勾灰），中间那些字和「照片／精选集」她说没用，不画
         // 两只都是 iOS 26+ 的玻璃圆钮（寻 09-22 二回：「注意看，叉叉勾勾都是玻璃UI」）；老系统兜底平圆
         let cancel = UIButton(type: .system)
-        Self.style(cancel, symbol: "xmark", size: 17, weight: .regular, fill: nil, fg: Theme.uiText)   // 09-22 寻：叉 18 太大→16 又小了一点→17
+        GlassButton.style(cancel, symbol: "xmark", size: 17, weight: .regular, fill: nil, fg: Theme.uiText)   // 09-22 寻：叉 18 太大→16 又小了一点→17
         cancel.addAction(UIAction { [weak self] _ in self?.cancelTap() }, for: .touchUpInside)
         doneBtn.addAction(UIAction { [weak self] _ in self?.doneTap() }, for: .touchUpInside)
         setCount(0)
@@ -1561,25 +1581,7 @@ final class EmbeddedPickerVC: UIViewController, UIGestureRecognizerDelegate {
     func setCount(_ n: Int) {
         count = n
         // 不走 isEnabled（系统会把禁用态的勾压暗，寻要的是纯白勾），没勾时点了不做事
-        Self.style(doneBtn, symbol: "checkmark", size: 18, weight: .medium, fill: n > 0 ? Theme.uiScrollTint : Self.grayGlass, fg: .white)   // 09-22 寻：20 稍大→18
-    }
-    /// fill 为 nil＝素玻璃（✕ 用）；给了颜色＝实色玻璃
-    private static func style(_ b: UIButton, symbol: String, size: CGFloat, weight: UIImage.SymbolWeight, fill: UIColor?, fg: UIColor) {
-        let img = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))
-        if #available(iOS 26, *) {
-            var c: UIButton.Configuration = fill == nil ? .glass() : .prominentGlass()
-            c.cornerStyle = .capsule
-            c.image = img
-            c.baseForegroundColor = fg
-            if let fill { c.baseBackgroundColor = fill }
-            b.configuration = c
-            b.tintColor = fill ?? fg
-        } else {
-            b.setImage(img, for: .normal)
-            b.tintColor = fg
-            b.backgroundColor = fill ?? UIColor(Theme.menuFill)
-            b.layer.cornerRadius = 21
-        }
+        GlassButton.style(doneBtn, symbol: "checkmark", size: 18, weight: .medium, fill: n > 0 ? Theme.uiScrollTint : Self.grayGlass, fg: .white)   // 09-22 寻：20 稍大→18
     }
     private var settled = false
     private func cancelTap() { guard !settled else { return }; settled = true; onCancel(); slideOut() }
@@ -1636,5 +1638,27 @@ struct WaveIcon: View {
             ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 2.3 * k, lineCap: .round))
         }
         .frame(width: 36, height: 36)
+    }
+}
+
+/// 玻璃圆钮（iOS 26+ 玻璃，老系统平圆）：选图抽屉、文件预览共用
+enum GlassButton {
+    /// fill 为 nil＝素玻璃（✕ 用）；给了颜色＝实色玻璃
+    static func style(_ b: UIButton, symbol: String, size: CGFloat, weight: UIImage.SymbolWeight, fill: UIColor?, fg: UIColor) {
+        let img = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: weight))
+        if #available(iOS 26, *) {
+            var c: UIButton.Configuration = fill == nil ? .glass() : .prominentGlass()
+            c.cornerStyle = .capsule
+            c.image = img
+            c.baseForegroundColor = fg
+            if let fill { c.baseBackgroundColor = fill }
+            b.configuration = c
+            b.tintColor = fill ?? fg
+        } else {
+            b.setImage(img, for: .normal)
+            b.tintColor = fg
+            b.backgroundColor = fill ?? UIColor(Theme.menuFill)
+            b.layer.cornerRadius = 21
+        }
     }
 }

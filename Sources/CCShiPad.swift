@@ -9,6 +9,7 @@ struct CCShiPadRoot: View {
     @State private var files: [String] = Preview.screen == "ipadfiles" ? [""] : []
     @ObservedObject private var viewer = ImageViewer.shared
     private let drag = PadDrag.shared                        // 跟手的位移放在小对象里，只有滑的那几层跟着重画（根不重画，对话不重排）
+    @GestureState private var dragging = false               // 拖动被系统收走（滚动抢了、切后台）时 onEnded 不来，靠它归零那一下补收尾（12-26：会话栏卡在半路，寻 12-10/12-17）
     /// 开关会话栏：只动平移，不重排（11-24 寻：开收两头读的那一栏一样宽，字不跑；顶栏跟着一起滑）
     private func setSide(_ v: Bool, _ anim: Animation = .easeOut(duration: 0.24)) {
         withAnimation(anim) { side = v; drag.side = v; drag.dx = 0 }
@@ -65,6 +66,7 @@ struct CCShiPadRoot: View {
         // 跟手拉会话栏（11-24 寻：照 Claude App）：收着时从屏幕左边缘往右拖，会话栏跟着手指出来（只认左边 28pt 起手，正文中间的手势不算）；开着时在对话那边往左拖，跟着收回去。
         // 松手按拖了多远／甩的劲决定开还是退回
         .simultaneousGesture(DragGesture(minimumDistance: 16, coordinateSpace: .global)
+            .updating($dragging) { _, st, _ in st = true }
             .onChanged { v in
                 let w = drag.w
                 let dx = v.translation.width
@@ -80,7 +82,12 @@ struct CCShiPadRoot: View {
                 else { setSide(!(-dx > w / 3 || fling < -w / 2), .easeOut(duration: 0.22)) }
             })
         .background(KeyboardDismisser())   // 点空白收键盘（手机上挂在克那页，iPad 没那页，11-24 寻：悬浮小键盘点空白不收）
-        .onAppear { PadJank.shared.start(); drag.side = side }
+        .onAppear { PadJank.shared.start(); drag.side = side; drag.dx = 0 }
+        .onChange(of: dragging) { on in   // 手势没走 onEnded 就没了：按已拖的距离定开或收，别停在半截
+            guard !on, drag.dx != 0 else { return }
+            let w = drag.w, dx = drag.dx
+            if !side { setSide(dx > w / 3, .easeOut(duration: 0.22)) } else { setSide(!(-dx > w / 3), .easeOut(duration: 0.22)) }
+        }
         .onChange(of: side) { v in PadJank.shared.flush(); PadJank.shared.sideOn = v }
         .onReceive(NotificationCenter.default.publisher(for: .keepOpenCCShi)) { n in   // 点了「CC师」推送：右边换成那个会话
             if let sid = n.object as? String, !sid.isEmpty { files = []; sel = sid }
