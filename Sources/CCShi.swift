@@ -37,6 +37,7 @@ struct CCEvent: Decodable {
     var name: String?
     var input: String?
     var id: String?          // tool / tool_result 的配对号
+    var pastes: [Int]?       // 她这句末尾几段是粘贴来的：各段字数（12-25）
     var parent: String?      // 子代理里的工具：它所在那次 Agent 调用的 id（11-22，收进那条 Agent 行，不单独成行）
     var error: Bool?
     var secs: Double?
@@ -54,6 +55,7 @@ struct CCEvent: Decodable {
     var out: Int?
     var until: Double?            // kind=quota：到顶那条亮到几点（epoch，11-24）
     // live（不落盘，SSE 顺带推）
+    var draft: String?         // 正在写的这段正文（流式，12-26 接上；网页 12-11 起就在画）
     var verb: String?
     var started: Double?
     var doing: String?
@@ -123,7 +125,11 @@ enum CCShiAPI {
     static func create(_ title: String) async throws -> CCSession { try await get("sessions", method: "POST", body: ["title": title]) }
     static func rename(_ id: String, _ title: String) async { _ = try? await get("sessions/\(id)/rename", method: "POST", body: ["title": title]) as CCSession }
     static func archive(_ id: String, _ on: Bool) async { _ = try? await get("sessions/\(id)/archive", method: "POST", body: ["archived": on]) as CCSession }
-    static func send(_ id: String, _ text: String, images: [String] = []) async throws { _ = try await get("sessions/\(id)/send", method: "POST", body: ["text": text, "images": images]) as Queued }
+    static func send(_ id: String, _ text: String, images: [String] = [], pastes: [Int] = []) async throws {
+        var b: [String: Any] = ["text": text, "images": images]
+        if !pastes.isEmpty { b["pastes"] = pastes }   // 末尾几段粘贴的字数（12-25）：服务器记在这条上，画面拆回卡
+        _ = try await get("sessions/\(id)/send", method: "POST", body: b) as Queued
+    }
     static func stop(_ id: String) async { _ = try? await get("sessions/\(id)/stop", method: "POST", body: [:]) as [String: Bool] }
     static func compact(_ id: String) async { _ = try? await get("sessions/\(id)/compact", method: "POST", body: [:]) as Queued }
     static func setWake(_ id: String, _ on: Bool) async -> CCSession? { try? await get("sessions/\(id)/wake", method: "POST", body: ["on": on]) }
@@ -194,6 +200,7 @@ enum CCShiAPI {
 extension Notification.Name {
     /// 点了「CC师」推送：object＝会话号（电脑上的会话是空串＝只开列表）
     static let keepOpenCCShi = Notification.Name("keep.openCCShi")
+    static let keepOpenBooks = Notification.Name("keep.openBooks")   // 别的 App 递来一本书：跳书架上新（12-21）
     /// 某个会话标了已读：object＝会话号
     static let ccshiRead = Notification.Name("keep.ccshiRead")
 }
@@ -610,6 +617,10 @@ struct CCBadge: View {
         var grew = false
         for e in evs {
             if e.kind == "live" {
+                var e = e
+                // 整段落进正史和清草稿之间，服务端偶尔还送一份旧草稿：是刚落下那段的开头就不画（同网页 12-15）
+                if let d = e.draft, !d.isEmpty, let lt = events.last(where: { $0.kind == "text" })?.text, lt.hasPrefix(d),
+                   (events.last(where: { $0.kind == "text" })?.seq ?? 0) > (events.last(where: { $0.kind == "user" })?.seq ?? 0) { e.draft = nil }
                 live = e; liveAt = Date()
                 if let n = e.now { liveOffset = n - Date().timeIntervalSince1970 }
                 if let c = e.ctx { meta?.ctx = c }
@@ -617,6 +628,7 @@ struct CCBadge: View {
             }
             guard e.seq > last else { continue }
             events.append(e); last = e.seq; grew = true
+            if e.kind == "text" { live?.draft = nil }   // 整段落进来了，流式那份让位
             if e.kind == "status" { meta?.status = e.state; if e.state == "idle" { live = nil } }
             if e.kind == "compact", let p = e.post { meta?.ctx = p }
             if e.kind == "bg" { meta?.bg = e.tasks ?? [] }
@@ -624,11 +636,11 @@ struct CCBadge: View {
         if grew { onNew?() }
     }
 
-    func send(_ text: String, images: [Data] = []) async -> Bool {
+    func send(_ text: String, images: [Data] = [], pastes: [Int] = []) async -> Bool {
         do {
             var names: [String] = []
             for d in images { names.append(try await CCShiAPI.upload(id, jpeg: d)) }
-            try await CCShiAPI.send(id, text, images: names)
+            try await CCShiAPI.send(id, text, images: names, pastes: pastes)
             err = ""; return true
         } catch { err = "没送出去，字留在输入框里"; return false }
     }
@@ -760,6 +772,8 @@ struct CCShiSessionScreen: View {
     @State private var stripPick: [(id: String, img: UIImage)] = []   // 「+」面板里勾进来的（asset 号 ↔ 那张图），× 掉就不算勾
     @State private var files: [String] = Preview.screen == "ccshifile" ? ["给CC师读/分工.docx", "给CC师读/数据分析报告要求.pptx"] : []        // 已传进 给CC师读/ 的文件（发的时候附在话末尾告诉我）
     @State private var uploading = 0
+    @State private var draggingImg: UIImage? = nil
+    @State private var pastes: [String] = []   // 粘进来的大段（12-25 寻）：输入框上那排一张卡，发出去接在她打的字后面
     @State private var plusOpen = Preview.screen.hasPrefix("ccplus")   // 截图班 ccplus／ccplusplussel：「+」面板开着
     @State private var plusAtShow = false   // 键盘起之前面板就开着
     private func tapPlus() {
@@ -814,6 +828,9 @@ struct CCShiSessionScreen: View {
                                 // 还没被我读进去的插话排在转星那行下面，读到了（read 事件）才回到消息流里（10-28 寻：看得出我读没读）
                                 let unread = m.running && m.live != nil ? m.unreadInterjects : []
                                 ForEach(blocks.suffix(shown).filter { !unread.contains($0.id) }) { b in row(b) }
+                                if m.running, let d = m.live?.draft, !d.isEmpty {
+                                    RichText(attr: CCMD.ns(d, cache: false), live: true).padding(.vertical, 8)   // 流式：正在写的这段（12-26）
+                                }
                                 if m.running, let lv = m.live {
                                     // 下面压着没读的插话时固定两行高：括号里「running 1 shell command」折两行、「thinking」一行，来回换插话就跟着上下跳（10-30 寻）
                                     CCLiveRow(live: lv, offset: m.liveOffset, liveAt: { m.liveAt }, offline: !m.err.isEmpty)
@@ -1168,7 +1185,11 @@ struct CCShiSessionScreen: View {
                 if let imgs = e.images, !imgs.isEmpty {
                     HStack(spacing: 6) { ForEach(imgs, id: \.self) { n in CCFileImage(sid: m.id, name: n, maxW: 120, maxH: 120, all: m.imageNames) } }
                 }
-                UserRowView(text: (e.text == "（图）" && e.images?.isEmpty == false) ? "" : (e.text ?? ""), stamp: TimeFmt.stamp(e.ts), images: [], pick: m.heldSeqs.contains(e.seq) ? "等额度" : (e.interject == true ? "插话" : nil), size: 16)   // 干活时发的话＝插进那一轮
+                let uf = CCUserFiles.split(e.text ?? "")
+                let up = CCPaste.split(uf.text, e.pastes)
+                ForEach(uf.files, id: \.self) { p in CCUserFileCard(path: p) { webDoc = $0 } }
+                ForEach(Array(up.pastes.enumerated()), id: \.offset) { _, x in CCUserFileCard(path: "", paste: x) { webDoc = $0 } }
+                UserRowView(text: (up.text == "（图）" && (e.images?.isEmpty == false || !uf.files.isEmpty)) ? "" : up.text, stamp: TimeFmt.stamp(e.ts), images: [], pick: m.heldSeqs.contains(e.seq) ? "等额度" : (e.interject == true ? "插话" : nil), size: 16)   // 干活时发的话＝插进那一轮
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.vertical, 12)
@@ -1219,9 +1240,19 @@ struct CCShiSessionScreen: View {
                     Task { _ = await m.send(t) }
                 })
             }
-            if !pending.isEmpty || !files.isEmpty || uploading > 0 {
+            if !pending.isEmpty || !files.isEmpty || uploading > 0 || !pastes.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        ForEach(Array(pastes.enumerated()), id: \.offset) { i, x in
+                            ZStack(alignment: .topTrailing) {
+                                CCFileCard(name: CCPaste.head(x), sub: "粘贴 · \(CCPaste.lines(x)) 行")
+                                Button { pastes.remove(at: i) } label: {
+                                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 15, height: 15).background(Color.black.opacity(0.5), in: Circle())
+                                        .padding(6).contentShape(Rectangle())
+                                }.buttonStyle(.plain).offset(x: 9, y: -9)
+                            }
+                        }
                         // 文件卡和图一排、一样高（12-04 寻：原来那排小胶囊不好看）
                         ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                             ZStack(alignment: .topTrailing) {
@@ -1238,6 +1269,7 @@ struct CCShiSessionScreen: View {
                             ZStack(alignment: .topTrailing) {
                                 Image(uiImage: img).resizable().scaledToFill().frame(width: 64, height: 64)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .reorderable(img, in: $pending, dragging: $draggingImg)
                                 Button { pending.remove(at: i) } label: {
                                     Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
                                         .frame(width: 15, height: 15).background(Color.black.opacity(0.5), in: Circle())
@@ -1247,9 +1279,11 @@ struct CCShiSessionScreen: View {
                         }
                     }.padding(.horizontal, 2).padding(.top, 4)
                 }
+                .bounceHorizontalIfNeeded()
             }
             ZStack {
-                Composer(text: $draft, focused: $focused, placeholder: activeAsk != nil ? "都不是？直接说…" : (m.running ? "插一句…" : "Chat with CC师…"))
+                Composer(text: $draft, focused: $focused, placeholder: activeAsk != nil ? "都不是？直接说…" : (m.running ? "插一句…" : "Chat with CC师…"),
+                         onBigPaste: { t in let x = t.replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: .whitespacesAndNewlines); if !x.isEmpty { pastes.append(x) } })
                     .opacity(rec.recording ? 0 : 1)
                     .overlay {
                         if !focused && draft.isEmpty {
@@ -1440,15 +1474,20 @@ struct CCShiSessionScreen: View {
             return
         }
         var t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        var ps = pastes
+        if !ps.isEmpty {
+            if t.isEmpty { ps[0] = String(ps[0].drop { $0.isWhitespace }) }   // 服务器去整句开头空白，字数要对得上
+            t = ([t] + ps).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        }
         if !files.isEmpty {
             t += (t.isEmpty ? "" : "\n\n") + files.map { "[寻放进 ~/Claude/\($0) 了]" }.joined(separator: "\n")
         }
         let imgs = pending.compactMap { Self.jpeg($0) }
-        let keepText = draft, keepImgs = pending, keepFiles = files
+        let keepText = draft, keepImgs = pending, keepFiles = files, keepPastes = pastes
         pin.atBottom = true   // 自己发的话要看见
-        draft = ""; pending = []; files = []; stripPick = []; focused = false
+        draft = ""; pending = []; files = []; stripPick = []; pastes = []; focused = false
         if plusOpen { withAnimation(.plusPanel) { plusOpen = false } }   // 发出去就收「+」面板（寻 11-25）
-        Task { if !(await m.send(t.isEmpty ? "（图）" : t, images: imgs)) { draft = keepText; pending = keepImgs; files = keepFiles } }
+        Task { if !(await m.send(t.isEmpty ? "（图）" : t, images: imgs, pastes: ps.map { $0.unicodeScalars.count })) { draft = keepText; pending = keepImgs; files = keepFiles; pastes = keepPastes } }
     }
     /// 长边 1568 的 jpeg（同克那边：Anthropic 最优尺寸）
     private static func jpeg(_ ui: UIImage) -> Data? {
@@ -1575,7 +1614,8 @@ struct CCTextRow: View {
 /// 其余行照旧 16/1.6、段后 8。合成一份富文本，选字照样跨行。
 enum CCMD {
     private static let cache: NSCache<NSString, NSAttributedString> = { let c = NSCache<NSString, NSAttributedString>(); c.countLimit = 300; return c }()
-    static func ns(_ s: String, color: UIColor = Theme.uiText) -> NSAttributedString {
+    static func ns(_ s: String, color: UIColor = Theme.uiText, cache useCache: Bool = true) -> NSAttributedString {
+        if !useCache { return build(s, color: color) }   // 流式半截不进缓存（同克那页 09-25）：一轮几百份半截会把排好的挤掉
         let key = "\(color.hash)|\(s)" as NSString
         if let c = cache.object(forKey: key) { return c }
         let r = build(s, color: color)
@@ -2818,16 +2858,84 @@ struct CCFilesScreen: View {
         if it.dir { onOpenDir(p); return }
         Task {
             guard let d = await CCShiAPI.fsFile(p) else { err = "看不了 \(it.name)"; return }
-            let ext = (it.name as NSString).pathExtension.lowercased()
-            if ext == "md", let s = String(data: d, encoding: .utf8) {
-                doc = CCWebDoc(title: it.name, data: Data(CCMdHTML.page(s).utf8), mime: "text/html", name: it.name, raw: d)
-            } else {
-                let mime = ["html": "text/html", "htm": "text/html", "pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg",
-                            "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"][ext]
-                if mime == nil && String(data: d, encoding: .utf8) == nil { CCSave.quickLook(it.name, d); return }   // docx/xlsx 这类交给系统预览
-                doc = CCWebDoc(title: it.name, data: d, mime: mime ?? "text/plain", name: it.name, raw: d)
-            }
+            if let w = Self.doc(it.name, d) { doc = w }
         }
+    }
+    /// 项目里的一份文件 → 预览页；docx/xlsx 这类看不了的直接交给系统预览、回 nil
+    @MainActor static func doc(_ name: String, _ d: Data) -> CCWebDoc? {
+        let ext = (name as NSString).pathExtension.lowercased()
+        if ext == "md", let s = String(data: d, encoding: .utf8) {
+            return CCWebDoc(title: name, data: Data(CCMdHTML.page(s).utf8), mime: "text/html", name: name, raw: d)
+        }
+        let mime = ["html": "text/html", "htm": "text/html", "pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg",
+                    "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"][ext]
+        if mime == nil && String(data: d, encoding: .utf8) == nil { CCSave.quickLook(name, d); return nil }   // docx/xlsx 这类交给系统预览
+        return CCWebDoc(title: name, data: d, mime: mime ?? "text/plain", name: name, raw: d)
+    }
+}
+
+/// 她发的文件（12-20 寻）：话末尾「[寻放进 ~/Claude/给CC师读/x 了]」照旧发给我看，气泡里换成同 CCShowCard 的白卡，点开预览
+enum CCUserFiles {
+    static func split(_ t: String) -> (text: String, files: [String]) {
+        var files: [String] = [], keep: [String] = []
+        for l in t.components(separatedBy: "\n") {
+            let s = l.trimmingCharacters(in: .whitespaces)
+            if s.hasPrefix("[寻放进 ~/Claude/"), s.hasSuffix(" 了]") {
+                files.append(String(s.dropFirst("[寻放进 ~/Claude/".count).dropLast(" 了]".count)))
+            } else { keep.append(l) }
+        }
+        return files.isEmpty ? (t, []) : (keep.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), files)
+    }
+}
+/// 粘贴的大段：她打的字在前，粘的几段按字数从末尾剥下来
+enum CCPaste {
+    static func split(_ t: String, _ lens: [Int]?) -> (text: String, pastes: [String]) {
+        guard let lens, !lens.isEmpty else { return (t, []) }
+        // 字数按码点（同服务器 Python len、网页 [...s].length），emoji 不会错位
+        var rest = Array(t.unicodeScalars), out: [String] = []
+        func str(_ a: ArraySlice<Unicode.Scalar>) -> String { var v = String.UnicodeScalarView(); v.append(contentsOf: a); return String(v) }
+        for n in lens.reversed() {
+            guard n <= rest.count else { return (t, []) }
+            out.insert(str(rest[(rest.count - n)...]), at: 0)
+            rest.removeLast(n)
+            if rest.count >= 2, rest[rest.count - 1] == "\n", rest[rest.count - 2] == "\n" { rest.removeLast(2) }
+        }
+        return (str(rest[...]).trimmingCharacters(in: .whitespacesAndNewlines), out)
+    }
+    static func lines(_ x: String) -> Int { x.components(separatedBy: "\n").count }
+    static func head(_ x: String) -> String {
+        let l = x.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }?.trimmingCharacters(in: .whitespaces) ?? ""
+        return l.count > 24 ? String(l.prefix(24)) + "…" : l
+    }
+}
+struct CCUserFileCard: View {
+    let path: String
+    var paste: String? = nil
+    let onOpen: (CCWebDoc) -> Void
+    @State private var busy = false
+    var body: some View {
+        let name = paste.map(CCPaste.head) ?? (path as NSString).lastPathComponent, ext = (name as NSString).pathExtension.uppercased()
+        Button {
+            if let x = paste { onOpen(CCWebDoc(title: "粘贴 · \(CCPaste.lines(x)) 行", data: Data(x.utf8), mime: "text/plain", name: "粘贴.txt", raw: Data(x.utf8))); return }
+            guard !busy else { return }
+            busy = true
+            Task { if let d = await CCShiAPI.fsFile(path), let w = CCFilesScreen.doc(name, d) { onOpen(w) }; busy = false }
+        } label: {
+            HStack(spacing: 10) {
+                Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
+                    Text(paste.map { "粘贴 · \(CCPaste.lines($0)) 行" } ?? (ext.isEmpty ? "FILE" : ext)).font(Theme.mono(11.5)).foregroundColor(Theme.muted)
+                }
+                Spacer()
+            }
+            .padding(14)
+            .frame(width: min(UIScreen.main.bounds.width * 0.66, 280))   // 同 CCShowCard
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)
+                .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
+                .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
+            .opacity(busy ? 0.6 : 1)
+        }.buttonStyle(.plain)
     }
 }
 
@@ -2915,6 +3023,7 @@ struct CCFileCard: View {
     let name: String
     var size: Int? = nil
     var uploading = false
+    var sub: String? = nil     // 第二行自定（粘贴卡：「粘贴 · N 行」）
     var body: some View {
         let ext = (name as NSString).pathExtension.uppercased()
         HStack(spacing: 10) {
@@ -2924,10 +3033,10 @@ struct CCFileCard: View {
             }
             .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(uploading ? "loading…" : (ext.isEmpty ? name : (name as NSString).deletingPathExtension))
+                Text(uploading ? "loading…" : (ext.isEmpty || sub != nil ? name : (name as NSString).deletingPathExtension))
                     .font(Theme.round(13.5, weight: .medium)).foregroundColor(uploading ? Theme.muted : Theme.text).lineLimit(1)
                 if !uploading {
-                    Text([ext.isEmpty ? "文件" : ext, size.map(Self.fmt) ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
+                    Text(sub ?? [ext.isEmpty ? "文件" : ext, size.map(Self.fmt) ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
                         .font(Theme.round(11.5)).foregroundColor(Theme.muted).lineLimit(1)
                 }
             }

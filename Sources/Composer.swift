@@ -7,6 +7,7 @@ struct Composer: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
     var placeholder = "Chat with…"       // 克在问时换成「自己说…」
+    var onBigPaste: ((String) -> Void)? = nil   // CC师 页：一次粘进过 10 行或 500 字，收成一张「粘贴 · N 行」卡、不进输入框（12-25 寻）
     static let size: CGFloat = 18
     static let minH: CGFloat = 28.8      // 1.6em
     static let maxH: CGFloat = 160
@@ -70,6 +71,10 @@ struct Composer: UIViewRepresentable {
             tv.typingAttributes = Composer.attrs
             placeholder?.isHidden = !tv.text.isEmpty
             if parent.text != tv.text { parent.text = tv.text }
+        }
+        func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {
+            guard let f = parent.onBigPaste, t.count > 500 || t.filter({ $0 == "\n" }).count >= 10 else { return true }   // 键盘一次只进几个字，这么大一块只会是粘贴
+            f(t); return false
         }
         func textViewDidBeginEditing(_ tv: UITextView) { if !parent.focused { parent.focused = true } }
         func textViewDidEndEditing(_ tv: UITextView) { if parent.focused { parent.focused = false } }

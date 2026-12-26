@@ -7,8 +7,19 @@ import Photos
 
 /// 相册里最近的照片（只读）
 @MainActor
-final class RecentPhotos: ObservableObject {
+final class RecentPhotos: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
     static let shared = RecentPhotos()
+    private var observing = false
+    /// 相册一变（刚拍的、刚存的）就重读（12-18 寻：原来只在头一回开面板时读一次，刚存的图要点进相册才看得到）
+    nonisolated func photoLibraryDidChange(_ change: PHChange) {
+        Task { @MainActor in self.refetchSoon() }
+    }
+    private var pending = false
+    private func refetchSoon() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.pending = false; self?.fetch() }
+    }
     @Published var assets: [PHAsset] = []
     @Published var status: PHAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     private let cache = PHCachingImageManager()
@@ -29,6 +40,7 @@ final class RecentPhotos: ObservableObject {
         }
     }
     private func fetch() {
+        if !observing { observing = true; PHPhotoLibrary.shared().register(self) }
         let o = PHFetchOptions()
         o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         o.fetchLimit = 60

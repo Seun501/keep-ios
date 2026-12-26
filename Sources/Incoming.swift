@@ -9,6 +9,10 @@ final class IncomingFiles: ObservableObject {
     @Published private(set) var paths: [String] = []   // 已存进 给CC师读/、还没挑会话的
     @Published private(set) var uploading = 0
     @Published var err = ""
+    /// 书（epub/mobi/azw3/fb2）不进 CC师，直接跳书架上新、自动验书（12-21 寻）；书架页打开时拿走
+    @Published private(set) var books: [(name: String, data: Data)] = []
+    static let bookExts: Set<String> = ["epub", "mobi", "azw3", "fb2"]
+    func takeBooks() -> [(name: String, data: Data)] { let b = books; books = []; return b }
 
     func receive(_ url: URL) {
         guard url.isFileURL else { return }
@@ -17,6 +21,12 @@ final class IncomingFiles: ObservableObject {
         if scoped { url.stopAccessingSecurityScopedResource() }
         if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
         let name = url.lastPathComponent
+        if Self.bookExts.contains(url.pathExtension.lowercased()), !UIDevice.isPad {   // iPad 没有书架（只开 CC师），照旧给 CC师
+            guard let data else { err = "\(name) 读不出来"; return }
+            books.append((name, data))
+            NotificationCenter.default.post(name: .keepOpenBooks, object: nil)
+            return
+        }
         NotificationCenter.default.post(name: .keepOpenCCShi, object: "")
         guard let data else { err = "\(name) 读不出来"; return }
         uploading += 1

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// iPad 上的 Keep（11-24 寻定）：只用来和 CC师 干活，不显示克。
 /// 排版照 Claude App：左边会话栏（左上角按钮收起／展开），右边对话居中成一栏、不铺满宽屏；横竖屏同一套。
@@ -192,6 +193,15 @@ struct CCSidebarButton: View {
 }
 
 extension View {
+    /// 横排放得下就不让晃（12-22 寻：待发区一两张图也能左右拖着晃）；同样要 16.4
+    @ViewBuilder func bounceHorizontalIfNeeded() -> some View {
+        if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize, axes: .horizontal) } else { self }
+    }
+    /// 待发区长按拖动换先后（12-22 寻）：拖到哪张上就挪到哪张的位置，发出去按这个顺序
+    func reorderable<T: Equatable>(_ item: T, in items: Binding<[T]>, dragging: Binding<T?>) -> some View {
+        onDrag { dragging.wrappedValue = item; return NSItemProvider(object: "keep.reorder" as NSString) }
+            .onDrop(of: [.text], delegate: ReorderDrop(item: item, items: items, dragging: dragging))
+    }
     /// scrollBounceBehavior 要 16.4；寻的 iPad 停在 16.2（11-24），那儿退回系统默认
     @ViewBuilder func bounceVertical(_ always: Bool) -> some View {
         if #available(iOS 16.4, *) { scrollBounceBehavior(always ? .always : .basedOnSize, axes: .vertical) } else { self }
@@ -212,4 +222,16 @@ struct PadClawdFade<Content: View>: View {
             content().opacity(1 - p).allowsHitTesting(p < 0.5)
         } else { content() }
     }
+}
+
+struct ReorderDrop<T: Equatable>: DropDelegate {
+    let item: T
+    @Binding var items: [T]
+    @Binding var dragging: T?
+    func dropEntered(info: DropInfo) {
+        guard let d = dragging, d != item, let from = items.firstIndex(of: d), let to = items.firstIndex(of: item) else { return }
+        withAnimation(.easeOut(duration: 0.18)) { items.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to) }
+    }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
 }

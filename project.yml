@@ -59,6 +59,7 @@ targets:
         NSCameraUsageDescription: 在 Keep 里直接拍一张给克。照片只传到你自己的网关。
         # 11-24 寻定「+」面板学小鲸鱼：输入卡下面一排最近照片直接勾——要读相册
         NSPhotoLibraryUsageDescription: 点「+」时在输入框下面列出最近的照片，勾了直接发。照片只传到你自己的网关。
+        NSPhotoLibraryAddUsageDescription: 把 CC师 递来的图存进相册。
         # 09-10 寻定「位置」：地理围栏要「始终」——到了/离开常去的地方，手机在包里也能报到
         NSLocationAlwaysAndWhenInUseUsageDescription: 选「始终」，到了或离开你记下的常去的地方时，Keep 才能在后台向你自己的网关报一声。只报地方的名字，不上传轨迹。
         # 09-09 寻定「克能实时查健康」：网关发静默推送把 Keep 叫醒读一份快照——没有这键静默推送不送到

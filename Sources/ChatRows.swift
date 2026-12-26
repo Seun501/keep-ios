@@ -62,7 +62,7 @@ extension TimelineItem {
             } else if m.role == "user" {
                 if m.isPing { out.append(.ping(m)) }
                 else if m.knock == true {
-                    out.append(.user(text: m.knockText ?? m.content ?? "", stamp: TimeFmt.stamp(m.ts) + " · Knock", images: []))
+                    out.append(.user(text: m.knockText ?? m.content ?? "", stamp: "Knock · " + TimeFmt.stamp(m.ts), images: []))   // 12-21 寻：同 Watch 放时间前
                 } else if let v = m.voice {
                     // 语音条：气泡画转写的字（正史 content 是「字＋小注」，小注摘掉）；手表发的时间旁标 Watch（09-15）
                     let stamp = (m.via == "watch" ? "Watch · " : "") + TimeFmt.stamp(m.ts)   // 寻 09-15：「Watch · 15:14」
@@ -603,9 +603,31 @@ struct ImageViewerView: View {
             }
         }
         .ignoresSafeArea()
+        .overlay(alignment: .topTrailing) {
+            // CC师 递来的图能存进相册（12-23 寻）：右上一只分享钮，系统分享单里有「存储图像」
+            if cc != nil || image != nil {
+                Button { Task { await share() } } label: {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .regular)).foregroundColor(.white.opacity(0.92))
+                        .frame(width: 42, height: 42).background(Color.white.opacity(0.14), in: Circle())
+                }
+                .buttonStyle(.plain).padding(.trailing, 16).padding(.top, 6)
+                .opacity(1 - min(drop / 160, 1))
+            }
+        }
         .onPreferenceChange(ViewerDismissKey.self) { drop = $0 }
         .onAppear { index = cc?.index ?? gallery?.index ?? 0 }
         .background(EdgeSwipe(onBack: onClose))
+    }
+}
+
+extension ImageViewerView {
+    @MainActor func share() async {
+        var img = image
+        if let cc, cc.names.indices.contains(index), let d = await CCShiAPI.file(cc.sid, cc.names[index]) { img = UIImage(data: d) }
+        guard let img, let top = PhotoPickerBridge.topVC() else { return }
+        let vc = UIActivityViewController(activityItems: [img], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController { pop.sourceView = top.view; pop.sourceRect = CGRect(x: top.view.bounds.maxX - 40, y: 60, width: 1, height: 1) }   // iPad 要个锚
+        top.present(vc, animated: true)
     }
 }
 

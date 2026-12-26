@@ -102,6 +102,13 @@ final class BooksModel: ObservableObject {
     }
 
     // MARK: 上架
+    /// 别的 App 递来的书（12-21 寻）：打开上新页；没有没走完的上架就直接开始验书，有的话先摆进待传、让她看完那批再说
+    func intake(_ files: [(name: String, data: Data)]) async {
+        guard !files.isEmpty else { return }
+        await openUpload()
+        for f in files where !pending.contains(where: { $0.name == f.name && $0.data.count == f.data.count }) { pending.append(f) }
+        if case .upload = mode { await startInspection() }
+    }
     func openUpload() async {
         run += 1
         pending = []; batch = nil
@@ -269,6 +276,7 @@ struct BooksScreen: View {
             await m.loadBooks()
             if Preview.on && Preview.screen == "booksup" { m.mode = .upload }
         }
+        .onReceive(IncomingFiles.shared.$books) { b in if !b.isEmpty { Task { await m.intake(IncomingFiles.shared.takeBooks()) } } }
     }
     private var title: String {
         switch m.mode { case .shelf: return ""; case .ocr: return "校对扫描文字"; case .report: return "验书"; default: return "新书上架" }

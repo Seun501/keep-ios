@@ -544,6 +544,7 @@ struct ChatScreen: View {
     @StateObject private var model = ChatModel()
     @State private var draft = Preview.on ? "" : (UserDefaults.standard.string(forKey: "draft.chat") ?? "")   // 没发出去的字留着，App 被刷掉再回来还在（寻验 09-04）
     @State private var pending: [String] = []
+    @State private var draggingPending: String? = nil
     @State private var stripPick: [String: String] = [:]   // 「+」面板里勾进来的：asset 号 → 那张的 dataURL（× 掉就不算勾，11-24）
     @State private var pendingLive: [String: URL] = [:]
     @State private var liveOn: Set<String> = []   // 11-07 寻：Live 默认只发静图，点亮角标才传视频
@@ -626,6 +627,9 @@ struct ChatScreen: View {
                     let sid = n.object as? String ?? ""
                     if sid.isEmpty, CCShiSessionScreen.openID != nil { return }   // 已在某个会话里（一个个转文件，12-06 寻报）：不跳，文件直接进这个输入框
                     path = sid.isEmpty ? [.ccshi] : [.ccshi, .ccshiSession(sid)]
+                }
+                .onReceive(IncomingFiles.shared.$books) { b in   // 递来一本书：直达书架（书架页自己接着开上新、验书）；冷启动时一订阅就拿到
+                    if !b.isEmpty, path.last != .books { path = [.books] }
                 }
             if viewer.image != nil || viewer.gallery != nil || viewer.cc != nil {
                 ImageViewerView(image: viewer.image, gallery: viewer.gallery, cc: viewer.cc, onClose: { viewer.close() }).zIndex(300).transaction { $0.animation = nil }
@@ -1053,6 +1057,7 @@ struct ChatScreen: View {
                                         }
                                     }
                                     .onTapGesture { composerFocused = false; Task { ImageViewer.shared.image = await StreamImageCache.load(u) } }   // 09-21 寻：选中的图点开看大图；09-28 先收键盘，不和大图打架
+                                    .reorderable(u, in: $pending, dragging: $draggingPending)
                                 Button { dropPending(i) } label: {   // 12-04 寻：叉叉小一号（同 CC师），点的范围照旧
                                     Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundColor(.white)
                                         .frame(width: 15, height: 15).background(Color.black.opacity(0.5), in: Circle())
@@ -1062,6 +1067,7 @@ struct ChatScreen: View {
                         }
                     }.padding(.horizontal, 2).padding(.top, 4)   // 给右上角的 × 留出头
                 }
+                .bounceHorizontalIfNeeded()
             }
             // 语音条（09-14 夜寻定）：输入框没唤起、没字的时候**长按输入行**开录，输入行原地换成音量条＋秒数（卡不变高），
             // 字在上方的小卡里边说边长；上滑取消；松手字落进这里，改不改都行，点 ↑ 发。长按由一层透明盖子接（不抢短按：短按仍是唤起输入）
