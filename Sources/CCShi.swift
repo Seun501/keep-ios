@@ -861,7 +861,7 @@ struct CCShiSessionScreen: View {
                                 let unread = m.running && m.live != nil ? m.unreadInterjects : []
                                 ForEach(blocks.suffix(shown).filter { !unread.contains($0.id) }) { b in row(b) }
                                 if m.running, !m.draftShown.isEmpty {
-                                    RichText(attr: CCMD.ns(m.draftShown, cache: false), live: true).padding(.vertical, 8)   // 流式：正在写的这段（12-26），逐帧放字
+                                    RichText(attr: CCMD.ns(m.draftShown.replacingOccurrences(of: "\n[ \t]*\n+", with: "\n", options: .regularExpression), cache: false), live: true).padding(.vertical, 8)   // 空行同 CCTextRow 收掉（12-26 寻：写的时候先撑开一大截、落定再缩回去）   // 流式：正在写的这段（12-26），逐帧放字
                                 }
                                 if m.running, let lv = m.live {
                                     // 下面压着没读的插话时固定两行高：括号里「running 1 shell command」折两行、「thinking」一行，来回换插话就跟着上下跳（10-30 寻）
