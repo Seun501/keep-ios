@@ -654,6 +654,16 @@ struct CCBadge: View {
         guard let d = Preview.json("preview_ccshi"), let p = try? JSONDecoder().decode(CCShiPreview.self, from: d) else { return }
         meta = p.sessions.first; events = p.events; last = p.events.last?.seq ?? 0
         if Preview.screen == "ccshiheld", let i = events.lastIndex(where: { $0.kind == "user" }) { events[i].held = true }   // 截图班：末句标「等额度」
+        if Preview.screen == "ccshipaste" {   // 截图班（12-26）：她发的文件卡＋粘贴卡；流式那段
+            let p = "def f(x):\n" + (0..<14).map { "    line \($0)" }.joined(separator: "\n")
+            var u = CCEvent(seq: (events.last?.seq ?? 0) + 1, kind: "user")
+            u.text = "帮我看看这段哪里错了\n\n" + p + "\n\n[寻放进 ~/Claude/给CC师读/开题报告（批注）.docx 了]"
+            u.pastes = [p.unicodeScalars.count]; u.ts = TimeFmt.nowIso()
+            events.append(u); last = u.seq
+            var lv = CCEvent(seq: 0, kind: "live"); lv.verb = "Pondering"; lv.started = Date().timeIntervalSince1970 - 12
+            lv.draft = "先看第 3 行：`return` 缩进对了，但"
+            live = lv; meta?.status = "running"
+        }
         if Preview.screen == "ccshitools", let t = p.tools { events = t; last = t.last?.seq ?? 0 }
         if Preview.screen.hasPrefix("ccshimd"), let t = p.md {   // ccshimd 底部、ccshimdtop 顶部、ccshimddark 深色底部（截图班用）
             events = t; last = t.last?.seq ?? 0
@@ -970,6 +980,14 @@ struct CCShiSessionScreen: View {
                 let steps: [(Double, String, () -> Void)] = [(6, "focus", { focused = true }), (8.5, "plus", { tapPlus() }), (11, "focus", { focused = true }),
                                                              (13.5, "blur", { focused = false }), (16, "plus", { tapPlus() }), (18.5, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
                 for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
+            }
+            if Preview.on && Preview.screen == "ccshipaste" { pastes = ["# 摘要\n" + (0..<12).map { "第 \($0) 行" }.joined(separator: "\n")] }
+            if Preview.on && Preview.screen == "ccviewer" {   // 截图班：大图页右上的分享钮（12-26）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    ImageViewer.shared.image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { c in
+                        UIColor(red: 0.85, green: 0.6, blue: 0.5, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+                    }
+                }
             }
             if Preview.on && Preview.screen == "ccshisave" {   // 截图班：预览页右上的存储钮（12-11）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
