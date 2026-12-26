@@ -48,6 +48,7 @@ struct CCEvent: Decodable {
     var seqs: [Int]?              // kind=released：递出去的是哪几句
     var ref: Int?                 // kind=read：哪条插话被我读到了（10-28）
     var file: String?
+    var src: String?          // show：原路径（12-26 起记）；同一份改了再递＝同一张卡的新版
     var type: String?
     var title: String?
     var pre: Int?
@@ -713,6 +714,7 @@ private enum CCBlock: Identifiable {
     }
     static let hidden: Set<String> = ["ToolSearch", "mcp__ccshi__show", "mcp__ccshi__title"]   // title：我给会话起名（11-24），不占一行
     static func build(_ evs: [CCEvent]) -> [CCBlock] {
+        let latest = CCVers.latest(evs)
         var out: [CCBlock] = []
         var results: [String: CCEvent] = [:]
         for e in evs where e.kind == "tool_result" { if let i = e.id { results[i] = e } }
@@ -757,7 +759,7 @@ private enum CCBlock: Identifiable {
                     if case .tools(let ps)? = out.last { out[out.count - 1] = .tools(ps + [pair]) } else { out.append(.tools([pair])) }
                 }
             case "text": out.append(.text(e))
-            case "show": out.append(.show(e))
+            case "show": if !CCVers.isOld(e, latest) { out.append(.show(e)) }   // 旧版不画卡，翻版本在预览里（12-17 寻，照 GPT）
             case "compact": out.append(.compact(e, nil)); afterCompact = true
             case "bgdone": out.append(.bgdone(e))
             case "result":
@@ -964,8 +966,8 @@ struct CCShiSessionScreen: View {
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { withAnimation(.easeOut(duration: 0.15)) { filesOpen = false } }
                     PadHeaderEdge(trailing: false) {
-                        CCFilesPop(docs: m.events.filter { $0.kind == "show" && $0.type != "image" }.reversed()) { e in
-                            Task { if let d = await CCShowCard.doc(m.id, e) { webDoc = d } }
+                        CCFilesPop(docs: { let l = CCVers.latest(m.events); return m.events.filter { $0.kind == "show" && $0.type != "image" && !CCVers.isOld($0, l) }.reversed() }()) { e in
+                            Task { if let d = await CCShowCard.doc(m.id, e, vers: CCVers.all(e, in: m.events)) { webDoc = d } }
                         }
                     }
                     .padding(.top, 52).padding(.leading, showBack ? 40 : 56)
@@ -1229,7 +1231,7 @@ struct CCShiSessionScreen: View {
         case .text(let e):
             CCTextRow(event: e, onRewind: { Task { if let s = await CCShiAPI.rewind(m.id, seq: e.seq) { onOpen(s.id) } } }).equatable()
         case .show(let e):
-            CCShowCard(sid: m.id, event: e, onOpen: { webDoc = $0 }, all: m.imageNames).padding(.vertical, 8)
+            CCShowCard(sid: m.id, event: e, onOpen: { webDoc = $0 }, all: m.imageNames, vers: CCVers.all(e, in: m.events)).padding(.vertical, 8)
         case .compact(let e, let secs):
             CCCompactDivider(event: e, secs: secs).padding(.vertical, 14)
         case .end(let e):
@@ -2491,7 +2493,22 @@ struct CCFullImage: View {
 }
 
 /// name/raw：存下来用的原名与原字节（md 预览的是排好版的 HTML，存的还是 md；12-11 寻）
-struct CCWebDoc: Identifiable { let id = UUID(); let title: String; let data: Data; let mime: String; var name = ""; var raw: Data? = nil }
+struct CCWebDoc: Identifiable { let id = UUID(); let title: String; let data: Data; let mime: String; var name = ""; var raw: Data? = nil
+    var sid = ""; var vers: [CCEvent] = []; var verIdx = 0   // 同一份文件的各版（旧→新）、正看第几版
+}
+
+/// 同一份文件改了再递（12-17 寻，照 GPT）：认原路径 src，更早没记的按文件名
+enum CCVers {
+    static func key(_ e: CCEvent) -> String { e.src ?? e.name ?? e.file ?? "" }
+    /// 每份文件最新那次的 file 名
+    static func latest(_ evs: [CCEvent]) -> [String: String] {
+        var m: [String: String] = [:]
+        for e in evs where e.kind == "show" && e.type != "image" { if let f = e.file { m[key(e)] = f } }
+        return m
+    }
+    static func isOld(_ e: CCEvent, _ latest: [String: String]) -> Bool { e.type != "image" && e.file != nil && latest[key(e)] != e.file }
+    static func all(_ e: CCEvent, in evs: [CCEvent]) -> [CCEvent] { evs.filter { $0.kind == "show" && $0.type != "image" && key($0) == key(e) } }
+}
 
 /// 存文件：写进临时目录（用原名）→ 系统分享单（存储到「文件」、隔空投送、微信…）；看不了的格式用系统预览（右上自带分享）（12-11 寻）
 enum CCSave {
@@ -2569,6 +2586,7 @@ struct CCShowCard: View {
     let event: CCEvent
     let onOpen: (CCWebDoc) -> Void
     var all: [String] = []
+    var vers: [CCEvent] = []   // 这份文件的各版（只一版就空着）
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if event.type == "image", let f = event.file {
@@ -2599,7 +2617,7 @@ struct CCShowCard: View {
         }
     }
     @MainActor private func open() async {
-        if let d = await Self.doc(sid, event) { onOpen(d) }
+        if let d = await Self.doc(sid, event, vers: vers) { onOpen(d) }
     }
     /// 卡上的格式字：看不了的那类（type=file）报扩展名，DOCX、XLSX…
     static func tag(_ e: CCEvent) -> String {
@@ -2608,17 +2626,18 @@ struct CCShowCard: View {
         return x.isEmpty ? "FILE" : x
     }
     /// 取一份递来的文件、配好怎么看（聊天里的卡和文件汇总共用）；type=file（docx/xlsx/zip…）直接交给系统预览、不回 doc
-    @MainActor static func doc(_ sid: String, _ event: CCEvent) async -> CCWebDoc? {
+    @MainActor static func doc(_ sid: String, _ event: CCEvent, vers: [CCEvent] = []) async -> CCWebDoc? {
         guard let f = event.file, let d = await CCShiAPI.file(sid, f) else { return nil }
         let name = event.name ?? f
         if event.type == "file" { CCSave.quickLook(name, d); return nil }
         let title = (event.title?.isEmpty == false ? event.title : event.name) ?? ""
+        let vi = vers.firstIndex { $0.file == f } ?? 0
         // md 照文件页那样排版看（10-28 寻：递过来的 md 是裸字）；服务端把 .md/.txt 都记成 text，按文件名分
         if (event.name ?? "").lowercased().hasSuffix(".md"), let s = String(data: d, encoding: .utf8) {
-            return CCWebDoc(title: title, data: Data(CCMdHTML.page(s).utf8), mime: "text/html", name: name, raw: d)
+            return CCWebDoc(title: title, data: Data(CCMdHTML.page(s).utf8), mime: "text/html", name: name, raw: d, sid: sid, vers: vers, verIdx: vi)
         }
         let mime = event.type == "html" ? "text/html" : (event.type == "pdf" ? "application/pdf" : "text/plain")
-        return CCWebDoc(title: title, data: d, mime: mime, name: name, raw: d)
+        return CCWebDoc(title: title, data: d, mime: mime, name: name, raw: d, sid: sid, vers: vers, verIdx: vi)
     }
 }
 
@@ -2726,13 +2745,21 @@ extension View {
 }
 
 struct CCWebSheet: View {
-    let doc: CCWebDoc
+    @State private var doc: CCWebDoc
+    init(doc: CCWebDoc) { _doc = State(initialValue: doc) }
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Text(doc.title).font(Theme.round(14)).foregroundColor(Theme.muted).lineLimit(1)
                 Spacer()
+                if doc.vers.count > 1 {   // 翻前几版（12-17 寻，照 GPT）
+                    HStack(spacing: 0) {
+                        verBtn(-1, "chev", 90)
+                        Text("\(doc.verIdx + 1)/\(doc.vers.count)").font(Theme.mono(12)).foregroundColor(Theme.muted)
+                        verBtn(1, "chev", -90)
+                    }.padding(.trailing, 4)
+                }
                 if !doc.name.isEmpty {   // 存进「文件」／转电脑（12-11 寻）
                     Button { CCSave.share(doc.name, doc.raw ?? doc.data) } label: {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .medium)).foregroundColor(Theme.accent)
@@ -2742,9 +2769,20 @@ struct CCWebSheet: View {
                 Button("完成") { dismiss() }.font(Theme.round(15)).foregroundColor(Theme.accent)
             }
             .padding(.horizontal, 18).frame(height: 50)
-            CCWeb(doc: doc)
+            CCWeb(doc: doc).id(doc.id)
         }
         .background(Theme.bg.ignoresSafeArea())
+    }
+    private func verBtn(_ d: Int, _ img: String, _ deg: Double) -> some View {
+        let j = doc.verIdx + d, ok = doc.vers.indices.contains(j)
+        return Button {
+            guard ok else { return }
+            let v = doc.vers, sid = doc.sid
+            Task { if let n = await CCShowCard.doc(sid, v[j], vers: v) { doc = n } }
+        } label: {
+            Image(img).renderingMode(.template).resizable().frame(width: 13, height: 13).rotationEffect(.degrees(deg))
+                .foregroundColor(Theme.muted.opacity(ok ? 1 : 0.3)).frame(width: 30, height: 36).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!ok)
     }
 }
 
