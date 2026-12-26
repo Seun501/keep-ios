@@ -861,7 +861,7 @@ struct CCShiSessionScreen: View {
                                 let unread = m.running && m.live != nil ? m.unreadInterjects : []
                                 ForEach(blocks.suffix(shown).filter { !unread.contains($0.id) }) { b in row(b) }
                                 if m.running, !m.draftShown.isEmpty {
-                                    RichText(attr: CCMD.ns(m.draftShown.replacingOccurrences(of: "\n[ \t]*\n+", with: "\n", options: .regularExpression), cache: false), live: true).padding(.vertical, 8)   // 空行同 CCTextRow 收掉（12-26 寻：写的时候先撑开一大截、落定再缩回去）   // 流式：正在写的这段（12-26），逐帧放字
+                                    CCTextRow(event: { var e = CCEvent(seq: -1, kind: "text"); e.text = m.draftShown; return e }(), onRewind: {}, live: true)   // 流式：跟落定那份同一个画法（12-26 寻：先撑开再缩回）   // 流式：正在写的这段（12-26），逐帧放字
                                 }
                                 if m.running, let lv = m.live {
                                     // 下面压着没读的插话时固定两行高：括号里「running 1 shell command」折两行、「thinking」一行，来回换插话就跟着上下跳（10-30 寻）
@@ -1580,6 +1580,7 @@ final class CCPin { var atBottom = true; var loadingOlder = false; var lastCh: C
 struct CCTextRow: View {
     let event: CCEvent
     let onRewind: () -> Void
+    var live = false   // 流式那段（12-26 寻：照克那边——写的时候和落定后同一套画法，落定不跳）：不进缓存、富文本按直播段改尾巴
     enum Part { case text(String); case table([String], [[String]]); case code(String, String); case quote(String); case rule }
     /// md 表格单拎出来画成格子（10-28 寻：表格要渲染），其余照旧一份富文本。判表格同 MD.parse：带 | 的行＋下一行是 |---| 分隔
     /// 引用（> 开头的连续行）带左边一道细线、分割线（--- / *** / ___）画成一根细线，也单拎（11-22 寻：标题不像标题、排版不好看）
@@ -1635,13 +1636,13 @@ struct CCTextRow: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(Self.split(t).enumerated()), id: \.offset) { _, part in
                 switch part {
-                case .text(let s): RichText(attr: CCMD.ns(s))
+                case .text(let s): RichText(attr: CCMD.ns(s, cache: !live), live: live)
                 case .table(let h, let r): MDTable(head: h, rows: r, round: true)
                 case .code(let c, let l): MDCode(code: c, round: true, lang: l)
                 case .quote(let s):
                     HStack(alignment: .top, spacing: 10) {
                         RoundedRectangle(cornerRadius: 1.5).fill(Theme.border).frame(width: 3)
-                        RichText(attr: CCMD.ns(s))   // 字同正文，只留左边那道线（11-24 寻：浅色不好看）
+                        RichText(attr: CCMD.ns(s, cache: !live), live: live)   // 字同正文，只留左边那道线（11-24 寻：浅色不好看）
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 case .rule: Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 4)
