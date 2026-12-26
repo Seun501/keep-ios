@@ -2604,7 +2604,7 @@ enum CCSave {
             view.addGestureRecognizer(tap)
             let g = view.safeAreaLayoutGuide
             NSLayoutConstraint.activate([
-                ql.view.topAnchor.constraint(equalTo: view.topAnchor),   // 内容铺满，钮浮在上面（点一下就藏）
+                ql.view.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 6),   // 内容从钮下面起，别被叉盖住（iPad 截图 12-26）
                 ql.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
                 ql.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 ql.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
