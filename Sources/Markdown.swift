@@ -10,9 +10,13 @@ enum MD {
         case quote([String])
         case ul([String])
         case ol([(Int, String)])
+        case list([LItem])                  // 12-26 起列表都走这个：带缩进层级、编号自己往下数、接续段落挂在项下
         case table(head: [String], rows: [[String]])
         var id: String { UUID().uuidString }
     }
+
+    /// 列表里的一行：depth 缩进层（每两格一层，最多 3）；mark＝「3.」之类、nil＝圆点；cont＝上一项底下接着写的段落（不画记号）
+    struct LItem { var depth: Int; var mark: String?; var text: String; var cont = false }
 
     static func inline(_ s: String) -> AttributedString {
         var opts = AttributedString.MarkdownParsingOptions()
@@ -217,15 +221,32 @@ enum MD {
                 while i < lines.count, let s = quoteLine(lines[i]) { q.append(s); i += 1 }
                 out.append(.quote(q)); continue
             }
-            if ulItem(line) != nil {
-                var it: [String] = []
-                while i < lines.count, let s = ulItem(lines[i]) { it.append(s); i += 1 }
-                out.append(.ul(it)); continue
-            }
-            if olItem(line) != nil {
-                var it: [(Int, String)] = []
-                while i < lines.count, let s = olItem(lines[i]) { it.append(s); i += 1 }
-                out.append(.ol(it)); continue
+            // 列表（12-26 寻：编号老出错、小项被拍平）：连着的项（隔空行也算同一个列表）收成一块；缩进两格算一层，
+            // 有序项按层自己往下数（原文全写「1.」也排成 1 2 3），比项首缩进深的普通行＝这一项接着写的段落
+            if ulItem(line) != nil || olItem(line) != nil {
+                var it: [LItem] = []
+                var counters: [Int: Int] = [:]
+                func lead(_ l: String) -> Int { l.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } }
+                while i < lines.count {
+                    let l = lines[i], d = min(3, lead(l) / 2)
+                    if let (n, s) = olItem(l) {
+                        counters = counters.filter { $0.key <= d }
+                        let k = counters[d].map { $0 + 1 } ?? n
+                        counters[d] = k
+                        it.append(LItem(depth: d, mark: "\(k).", text: s)); i += 1
+                    } else if let s = ulItem(l) {
+                        counters = counters.filter { $0.key < d }
+                        it.append(LItem(depth: d, mark: nil, text: s)); i += 1
+                    } else if l.trimmingCharacters(in: .whitespaces).isEmpty {
+                        var j = i
+                        while j < lines.count, lines[j].trimmingCharacters(in: .whitespaces).isEmpty { j += 1 }
+                        guard j < lines.count, ulItem(lines[j]) != nil || olItem(lines[j]) != nil || lead(lines[j]) >= 2 else { break }
+                        i = j
+                    } else if lead(l) >= 2, let last = it.last, codeIndex(l) == nil {
+                        it.append(LItem(depth: last.depth, mark: nil, text: l.trimmingCharacters(in: .whitespaces), cont: true)); i += 1
+                    } else { break }
+                }
+                out.append(.list(it)); continue
             }
             if isTable(i) {
                 let head = cells(lines[i]); i += 2
@@ -291,6 +312,17 @@ struct MarkdownView: View {
                         Text("\(it.0).").font(Theme.serif(18, weight: .medium)).foregroundColor(Theme.muted).frame(width: 22, alignment: .trailing)
                         RichText(attr: MD.keNS(it.1))
                     }
+                }
+            }
+        case .list(let items):
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(it.cont ? "" : (it.mark ?? (it.depth == 0 ? "•" : "◦"))).font(Theme.serif(18, weight: .medium)).foregroundColor(Theme.muted)
+                            .frame(width: (it.mark?.count ?? 0) > 2 ? 30 : 22, alignment: .trailing)
+                        RichText(attr: MD.keNS(it.text))
+                    }
+                    .padding(.leading, CGFloat(it.depth) * 22)
                 }
             }
         case .table(let head, let rows):
@@ -665,6 +697,20 @@ enum MDWhole {
                     let ns = NSMutableAttributedString(attributedString: MD.keNS("\(it.0).\t" + it.1, size: size))
                     let p = NSMutableParagraphStyle(); p.tabStops = [NSTextTab(textAlignment: .left, location: 2 * size)]
                     p.headIndent = 2 * size; p.firstLineHeadIndent = 0.6 * size
+                    p.minimumLineHeight = size * 1.6; p.maximumLineHeight = size * 1.6
+                    p.paragraphSpacing = (k == items.count - 1 && !last) ? 16 : 3
+                    ns.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: ns.length))
+                    out.append(ns); if k < items.count - 1 { out.append(NSAttributedString(string: "\n")) }
+                }
+            case .list(let items):
+                for (k, it) in items.enumerated() {
+                    let base = CGFloat(it.depth) * 1.4 * size           // 每层再缩进一截
+                    let col = base + 2 * size                           // 正文那一栏
+                    let mark = it.cont ? "" : (it.mark ?? (it.depth == 0 ? "•" : "◦"))
+                    let ns = NSMutableAttributedString(attributedString: MD.keNS((it.cont ? "" : mark + "\t") + it.text, size: size))
+                    let p = NSMutableParagraphStyle(); p.tabStops = [NSTextTab(textAlignment: .left, location: col)]
+                    p.headIndent = col
+                    p.firstLineHeadIndent = it.cont ? col : base + (it.mark == nil ? 0.9 : 0.6) * size
                     p.minimumLineHeight = size * 1.6; p.maximumLineHeight = size * 1.6
                     p.paragraphSpacing = (k == items.count - 1 && !last) ? 16 : 3
                     ns.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: ns.length))

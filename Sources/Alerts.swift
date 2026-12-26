@@ -7,6 +7,7 @@ struct Door: Decodable {
     var note: String?
     var knock: Words?
     var reply: Words?
+    var canKnock: Bool? = nil   // 盖布丙：敲过了也能再敲（网关说克这会儿接不了话）
     struct Words: Decodable { var text: String?; var ts: String? }
     /// 门关着＝到点前
     var closed: Bool { (until.flatMap(TimeFmt.parse) ?? .distantPast) > Date() }
@@ -53,7 +54,7 @@ struct DoorView: View {
                     .frame(width: min(UIScreen.main.bounds.width * 0.78, 290))
                     .padding(.top, 58)
                 }
-                if !knocked {   // 敲一句穿门：门关着时她唯一能递进来的一句
+                if !knocked || d.canKnock == true {   // 敲一句穿门：门关着时她唯一能递进来的一句；克那边坏了时网关放开再敲
                     HStack(spacing: 12) {
                         PlainField(text: $text, focused: $focused, placeholder: "Knock…", font: Theme.uiSys(14), onSubmit: { send() })
                             .frame(height: 20).padding(.vertical, 7).padding(.horizontal, 2)

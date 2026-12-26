@@ -239,7 +239,7 @@ final class ChatModel: ObservableObject {
         if r.door?.closed == true {
             door = r.door; coverDoor = false
         } else if let c = r.cover, c.covered, CoverKit.ready {
-            door = Door(until: c.until, note: c.note, knock: c.knock, reply: c.reply); coverDoor = true
+            door = Door(until: c.until, note: c.note, knock: c.knock, reply: c.reply, canKnock: c.can_knock); coverDoor = true
         } else {
             door = nil; coverDoor = false
         }

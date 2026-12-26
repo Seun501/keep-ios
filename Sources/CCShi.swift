@@ -1675,9 +1675,20 @@ enum CCMD {
             }
             return m
         }
+        // 列表（12-26 寻：编号老出错、接续段挂错地方）：有序项按层自己往下数；比项首缩进的普通行＝上一项接着写的，挂在它正文那一栏
+        var counters: [Int: Int] = [:]
+        var itemCol: CGFloat? = nil
         for (i, line) in lines.enumerated() {
             let nl = i < lines.count - 1 ? "\n" : ""
             let nextIsItem = i + 1 < lines.count && item(lines[i + 1]) != nil
+            let leadN = line.prefix { $0 == " " || $0 == "\t" }.count
+            if item(line) == nil, leadN >= 2, let col = itemCol, !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                let ns = MD.ns(line.trimmingCharacters(in: .whitespaces) + nl, base: Theme.uiRound(size, casW: 360), bold: Theme.uiRound(size, weight: .semibold),
+                               mono: Theme.uiMono(13, casW: 360), color: color, lineHeight: 1.6)
+                out.append(restyle(ns) { p in p.firstLineHeadIndent = col; p.headIndent = col; p.paragraphSpacing = nextIsItem ? 3 : 8 })
+                continue
+            }
+            if item(line) == nil { counters = [:]; itemCol = nil }
             if let (lv, t) = heading(line) {
                 // # 20 / ## 18.5 / ### 17 / #### 16，一律半粗；上空 12～6，下空 4（照网页 h1–h4 的递减，克制些）
                 let hs: CGFloat = [20, 18.5, 17, 16][lv - 1]
@@ -1687,9 +1698,16 @@ enum CCMD {
                     p.paragraphSpacingBefore = i == 0 ? 0 : [12, 10, 8, 6][lv - 1]
                     p.paragraphSpacing = 4
                 })
-            } else if let (depth, mark, t) = item(line) {
+            } else if let (depth, mark0, t) = item(line) {
+                var mark = mark0
+                if let m = mark0, let n = Int(m.dropLast()) {
+                    counters = counters.filter { $0.key <= depth }
+                    let k = counters[depth].map { $0 + 1 } ?? n
+                    counters[depth] = k; mark = "\(k)" + String(m.suffix(1))
+                } else { counters = counters.filter { $0.key < depth } }
                 let indent = CGFloat(depth) * 18
-                let markW: CGFloat = mark == nil ? 16 : 24
+                let markW: CGFloat = mark == nil ? 16 : ((mark?.count ?? 0) > 2 ? 30 : 24)
+                itemCol = indent + markW + 2
                 let ns = NSMutableAttributedString()
                 let lh = size * 1.6
                 ns.append(NSAttributedString(string: (mark ?? (depth == 0 ? "•" : "◦")) + "\t",
@@ -2536,8 +2554,10 @@ enum CCSave {
         top.present(host, animated: true)
     }
     /// 系统预览套一层：叉和分享是我们自己的圆钮，钉在上面（12-25 寻：裸弹 QLPreviewController，点一下内容工具栏藏起来、叉就再也点不回来）
-    final class QLHost: UIViewController {
+    final class QLHost: UIViewController, UIGestureRecognizerDelegate {
         let ql: QLPreviewController; let name: String; let data: Data
+        private var chrome: [UIView] = []
+        private var shown = true
         init(_ ql: QLPreviewController, name: String, data: Data) { self.ql = ql; self.name = name; self.data = data; super.init(nibName: nil, bundle: nil) }
         required init?(coder: NSCoder) { fatalError() }
         override func viewDidLoad() {
@@ -2553,9 +2573,14 @@ enum CCSave {
             close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
             share.addAction(UIAction { [weak self] _ in self?.shareTap(share) }, for: .touchUpInside)
             for b in [close, share] { b.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(b) }
+            chrome = [close, share]
+            // 常规手感（12-26 寻）：点一下内容两只钮淡出、再点一下回来；跟系统预览自己的手势同时认，不抢它的翻页／缩放
+            let tap = UITapGestureRecognizer(target: self, action: #selector(toggle))
+            tap.delegate = self; tap.cancelsTouchesInView = false
+            view.addGestureRecognizer(tap)
             let g = view.safeAreaLayoutGuide
             NSLayoutConstraint.activate([
-                ql.view.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 8),
+                ql.view.topAnchor.constraint(equalTo: view.topAnchor),   // 内容铺满，钮浮在上面（点一下就藏）
                 ql.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
                 ql.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 ql.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -2565,6 +2590,13 @@ enum CCSave {
                 share.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16),
             ] + [close, share].flatMap { [$0.widthAnchor.constraint(equalToConstant: 42), $0.heightAnchor.constraint(equalToConstant: 42)] })
         }
+        @objc private func toggle(_ g: UITapGestureRecognizer) {
+            if chrome.contains(where: { $0.frame.insetBy(dx: -10, dy: -10).contains(g.location(in: view)) }) { return }   // 点在钮上不算
+            shown.toggle()
+            UIView.animate(withDuration: 0.2) { self.chrome.forEach { $0.alpha = self.shown ? 1 : 0 } }
+            chrome.forEach { $0.isUserInteractionEnabled = shown }
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
         private func shareTap(_ b: UIButton) {
             guard let u = CCSave.url(name, data) else { return }
             let vc = UIActivityViewController(activityItems: [u], applicationActivities: nil)

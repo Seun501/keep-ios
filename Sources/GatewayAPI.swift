@@ -42,6 +42,7 @@ enum GatewayAPI {
         var note: String?
         var knock: Door.Words?
         var reply: Door.Words?
+        var can_knock: Bool?      // 敲过了但克这会儿接不了话（额度到顶／通道全停）：网关放开再敲一声（盖布丙，12-26）
     }
     private struct DoorWrap: Decodable { var door: Door?; var cover: Cover? }
     static func door() async throws -> (door: Door?, cover: Cover?) {
