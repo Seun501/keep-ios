@@ -983,6 +983,9 @@ struct CCShiSessionScreen: View {
                                                              (13.5, "blur", { focused = false }), (16, "plus", { tapPlus() }), (18.5, "close", { withAnimation(.plusPanel) { plusOpen = false } })]
                 for (t, n, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MotionProbe.shared.mark(n); f() } }
             }
+            if Preview.on && Preview.screen.hasSuffix("ccql") {   // 截图班（12-26）：系统预览那页（iPad 上打不开 Word，看包法）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { CCSave.quickLook("预览测试.txt", Data("系统预览测试页\n第二行".utf8)) }
+            }
             if Preview.on && Preview.screen == "ccshipaste" { pastes = ["# 摘要\n" + (0..<12).map { "第 \($0) 行" }.joined(separator: "\n")] }
             if Preview.on && Preview.screen == "ccviewer" {   // 截图班：大图页右上的分享钮（12-26）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
