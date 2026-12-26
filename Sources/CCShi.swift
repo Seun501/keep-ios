@@ -518,6 +518,26 @@ struct CCBadge: View {
     @Published var meta: CCSession? = nil
     @Published var events: [CCEvent] = []
     @Published var live: CCEvent? = nil
+    /// 流式那段眼下画到哪（12-26 寻：一截一截跳、不流畅）：照克那边打字机——30 帧/秒往前放，积压越多每帧放越多（约 0.4 秒追平）
+    @Published var draftShown = ""
+    private var draftTimer: Timer?
+    private func syncDraft() {
+        let target = live?.draft ?? ""
+        if target.isEmpty { if !draftShown.isEmpty { draftShown = "" }; draftTimer?.invalidate(); draftTimer = nil; return }
+        if !target.hasPrefix(draftShown) { draftShown = "" }   // 换了一段新的
+        guard draftTimer == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] t in
+            Task { @MainActor in
+                guard let self else { t.invalidate(); return }
+                let tg = self.live?.draft ?? ""
+                if !tg.hasPrefix(self.draftShown) { self.draftShown = "" }
+                let n = tg.count, k = self.draftShown.count
+                guard k < n else { t.invalidate(); self.draftTimer = nil; if tg.isEmpty { self.draftShown = "" }; return }
+                self.draftShown = String(tg.prefix(min(n, k + max(1, Int((Double(n - k) / 12).rounded())))))
+            }
+        }
+        RunLoop.main.add(t, forMode: .common); draftTimer = t
+    }
     @Published var liveOffset: Double = 0     // 服务端时钟 − 手机时钟（计时用服务端的起点）
     var liveAt = Date()                       // 最近一次收到干活行更新（转星卡住变红用；不发布，TimelineView 自己每帧读）
     @Published var err = ""
@@ -622,15 +642,15 @@ struct CCBadge: View {
                 // 整段落进正史和清草稿之间，服务端偶尔还送一份旧草稿：是刚落下那段的开头就不画（同网页 12-15）
                 if let d = e.draft, !d.isEmpty, let lt = events.last(where: { $0.kind == "text" })?.text, lt.hasPrefix(d),
                    (events.last(where: { $0.kind == "text" })?.seq ?? 0) > (events.last(where: { $0.kind == "user" })?.seq ?? 0) { e.draft = nil }
-                live = e; liveAt = Date()
+                live = e; liveAt = Date(); syncDraft()
                 if let n = e.now { liveOffset = n - Date().timeIntervalSince1970 }
                 if let c = e.ctx { meta?.ctx = c }
                 continue
             }
             guard e.seq > last else { continue }
             events.append(e); last = e.seq; grew = true
-            if e.kind == "text" { live?.draft = nil }   // 整段落进来了，流式那份让位
-            if e.kind == "status" { meta?.status = e.state; if e.state == "idle" { live = nil } }
+            if e.kind == "text" { live?.draft = nil; syncDraft() }   // 整段落进来了，流式那份让位
+            if e.kind == "status" { meta?.status = e.state; if e.state == "idle" { live = nil; syncDraft() } }
             if e.kind == "compact", let p = e.post { meta?.ctx = p }
             if e.kind == "bg" { meta?.bg = e.tasks ?? [] }
         }
@@ -840,8 +860,8 @@ struct CCShiSessionScreen: View {
                                 // 还没被我读进去的插话排在转星那行下面，读到了（read 事件）才回到消息流里（10-28 寻：看得出我读没读）
                                 let unread = m.running && m.live != nil ? m.unreadInterjects : []
                                 ForEach(blocks.suffix(shown).filter { !unread.contains($0.id) }) { b in row(b) }
-                                if m.running, let d = m.live?.draft, !d.isEmpty {
-                                    RichText(attr: CCMD.ns(d, cache: false), live: true).padding(.vertical, 8)   // 流式：正在写的这段（12-26）
+                                if m.running, !m.draftShown.isEmpty {
+                                    RichText(attr: CCMD.ns(m.draftShown, cache: false), live: true).padding(.vertical, 8)   // 流式：正在写的这段（12-26），逐帧放字
                                 }
                                 if m.running, let lv = m.live {
                                     // 下面压着没读的插话时固定两行高：括号里「running 1 shell command」折两行、「thinking」一行，来回换插话就跟着上下跳（10-30 寻）
