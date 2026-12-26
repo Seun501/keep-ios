@@ -41,7 +41,7 @@ struct DoorView: View {
                 .offset(x: shake ? -1.2 : 0)
                 .animation(shake ? .easeInOut(duration: 0.12).repeatCount(4, autoreverses: true) : .default, value: shake)
                 if hasWords {   // 门上的话：她敲的靠右淡青瓷，他隔门应的靠左淡陶土
-                    VStack(spacing: 10) {
+                    VStack(spacing: 7) {
                         if let k = d.knock?.text {
                             bubble(k, bg: Color(red: 0xE5/255, green: 0xEB/255, blue: 0xE3/255), fg: UIColor(red: 0x2F/255, green: 0x5D/255, blue: 0x45/255, alpha: 1), mine: true)
                         }
@@ -75,8 +75,8 @@ struct DoorView: View {
     private func bubble(_ s: String, bg: Color, fg: UIColor, mine: Bool) -> some View {
         let w = min(UIScreen.main.bounds.width * 0.78, 290)
         return RichText(attr: MD.keNS(s, size: 13.5, weight: .regular, color: fg, lineHeight: 1.55))
-            .padding(.vertical, 8).padding(.horizontal, 14)
-            .background(bg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.vertical, 5).padding(.horizontal, 11)   // 12-26 寻：气泡收小一点、字不缩
+            .background(bg, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .frame(maxWidth: w * 0.82, alignment: mine ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
