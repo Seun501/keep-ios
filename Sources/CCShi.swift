@@ -2657,9 +2657,9 @@ struct CCShowCard: View {
                         }
                         Spacer()
                     }
-                    .padding(14)
+                    .padding(.horizontal, 13).padding(.vertical, 9)   // 12-27 寻：窄了以后胖墩墩的，上下收薄
                     .frame(width: min(UIScreen.main.bounds.width * 0.5, 210))   // 寻 10-27：别占满屏宽；11-24 寻：再宽一点点；iPad 上也只这么宽；12-27 寻：再切掉四分之一
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)   // 寻 10-27：白卡＋一圈晕影（同输入卡那种软投影），不描边
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)   // 寻 10-27：白卡＋一圈晕影（同输入卡那种软投影），不描边
                         .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
                         .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
                 }.buttonStyle(.plain)
@@ -3041,9 +3041,9 @@ struct CCUserFileCard: View {
                 }
                 Spacer()
             }
-            .padding(14)
+            .padding(.horizontal, 13).padding(.vertical, 9)
             .frame(width: min(UIScreen.main.bounds.width * 0.5, 210))   // 同 CCShowCard
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)
                 .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
                 .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
             .opacity(busy ? 0.6 : 1)
