@@ -2637,6 +2637,16 @@ enum CCSave {
     }
 }
 
+/// 文件白卡的大小（递来的、她发的同一套）。寻 10-27：别占满屏宽；11-24：再宽一点点；
+/// 12-27：手机上切掉四分之一、上下收薄（窄了胖墩墩）；iPad 照原来大小（窄了显得小）
+enum CCFileCardSize {
+    static let pad = UIDevice.isPad || Preview.screen.hasPrefix("ipad")
+    static var width: CGFloat { pad ? min(UIScreen.main.bounds.width * 0.66, 280) : min(UIScreen.main.bounds.width * 0.5, 210) }
+    static let padH: CGFloat = pad ? 14 : 13
+    static let padV: CGFloat = pad ? 14 : 9
+    static let radius: CGFloat = pad ? 16 : 14
+}
+
 struct CCShowCard: View {
     let sid: String
     let event: CCEvent
@@ -2657,9 +2667,9 @@ struct CCShowCard: View {
                         }
                         Spacer()
                     }
-                    .padding(.horizontal, 13).padding(.vertical, 9)   // 12-27 寻：窄了以后胖墩墩的，上下收薄
-                    .frame(width: min(UIScreen.main.bounds.width * 0.5, 210))   // 寻 10-27：别占满屏宽；11-24 寻：再宽一点点；iPad 上也只这么宽；12-27 寻：再切掉四分之一
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)   // 寻 10-27：白卡＋一圈晕影（同输入卡那种软投影），不描边
+                    .padding(.horizontal, CCFileCardSize.padH).padding(.vertical, CCFileCardSize.padV)
+                    .frame(width: CCFileCardSize.width)
+                    .background(RoundedRectangle(cornerRadius: CCFileCardSize.radius, style: .continuous).fill(Theme.card)   // 寻 10-27：白卡＋一圈晕影（同输入卡那种软投影），不描边
                         .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
                         .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
                 }.buttonStyle(.plain)
@@ -3041,9 +3051,9 @@ struct CCUserFileCard: View {
                 }
                 Spacer()
             }
-            .padding(.horizontal, 13).padding(.vertical, 9)
-            .frame(width: min(UIScreen.main.bounds.width * 0.5, 210))   // 同 CCShowCard
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card)
+            .padding(.horizontal, CCFileCardSize.padH).padding(.vertical, CCFileCardSize.padV)
+            .frame(width: CCFileCardSize.width)   // 同 CCShowCard
+            .background(RoundedRectangle(cornerRadius: CCFileCardSize.radius, style: .continuous).fill(Theme.card)
                 .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
                 .shadow(color: Color.black.opacity(0.08), radius: 12, y: 6))
             .opacity(busy ? 0.6 : 1)
