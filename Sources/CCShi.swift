@@ -281,17 +281,26 @@ struct CCShiListScreen: View {
     @State private var renaming: CCSession? = nil
     @State private var swiped: String? = Preview.screen == "ccshiswipe" ? "p1" : nil   // 左滑开着的那张（同时只开一张）
     @State private var newTitle = ""
+    @State private var q = ""                      // iPad 会话栏的找会话（12-27 照网页：按标题筛，归档的一起找）
+    @State private var qFocused = false
     private let tick = Timer.publish(every: 8, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
-            if tinted { Theme.muted.opacity(0.06).ignoresSafeArea() }
+            if tinted { Theme.panel.ignoresSafeArea() }   // 12-27 寻：会话栏照网页那块暖底
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
+                HStack(spacing: tinted ? 6 : 12) {
                     if showBack { Button(action: onBack) { BackChevron() }.buttonStyle(.plain).padding(.leading, -8) }
-                    if let f = onSidebar { CCSidebarButton(action: f) }
-                    Text("CC师").font(Theme.round(14)).foregroundColor(showBack ? Theme.muted : Theme.text)   // iPad：同图标一个色（11-24 寻）
+                    if tinted, let f = onSidebar {   // 照网页：左上角是我的小星星，点它收起会话栏（12-27 寻）
+                        Button(action: f) {
+                            Text("✻").font(.system(size: 25, weight: .semibold)).foregroundColor(Color(red: 0xD7/255, green: 0x77/255, blue: 0x57/255))
+                                .frame(width: 34, height: 34)
+                        }.buttonStyle(.plain)
+                    } else {
+                        if let f = onSidebar { CCSidebarButton(action: f) }
+                        Text("CC师").font(Theme.round(14)).foregroundColor(showBack ? Theme.muted : Theme.text)   // iPad：同图标一个色（11-24 寻）
+                    }
                     Spacer()
                     Button(action: onFiles) {   // 文件：我的记忆、项目文档、给CC师读、临时给寻
                         Image("tool-archive").renderingMode(.template).resizable().frame(width: 19, height: 19).foregroundColor(Theme.text).frame(width: 34, height: 34)
@@ -300,15 +309,22 @@ struct CCShiListScreen: View {
                         Text("+").font(Theme.ui(27, weight: .light)).foregroundColor(Theme.text).frame(width: 34, height: 34)
                     }.buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8).frame(minHeight: 52)
+                .padding(.horizontal, tinted ? 12 : 16).padding(.top, 12).padding(.bottom, 8).frame(minHeight: 52)
+                if tinted { searchBox.padding(.horizontal, 12).padding(.bottom, 8) }
                 OrangeScroll(name: "ccshi") {
-                    LazyVStack(spacing: tinted ? 8 : 10) {
+                    LazyVStack(spacing: tinted ? 2 : 10) {
                         if !m.err.isEmpty {
                             Text(m.err).font(Theme.round(13)).foregroundColor(Theme.knockText).padding(.vertical, 20)
                         }
-                        let live = m.sessions.filter { $0.archived != true }
-                        let old = m.sessions.filter { $0.archived == true }
+                        let key = q.trimmingCharacters(in: .whitespaces).lowercased()
+                        let hit: (CCSession) -> Bool = { key.isEmpty || $0.title.lowercased().contains(key) }
+                        let live = m.sessions.filter { $0.archived != true && hit($0) }
+                        let old = m.sessions.filter { $0.archived == true && hit($0) }
                         ForEach(live) { s in swipeCard(s) }
+                        if !key.isEmpty {   // 找的时候归档的一起列出来（照网页）
+                            if live.isEmpty && old.isEmpty { Text("没有对得上的").font(Theme.round(12.5)).foregroundColor(Theme.muted).padding(.vertical, 10) }
+                            ForEach(old) { s in swipeCard(s) }
+                        } else {
                         if live.isEmpty && m.err.isEmpty {
                             Text("还没有会话。点右上角 + 开一个。").font(Theme.round(13)).foregroundColor(Theme.muted).padding(.vertical, 30)
                         }
@@ -319,8 +335,9 @@ struct CCShiListScreen: View {
                             }.buttonStyle(.plain)
                             if m.showArchived { ForEach(old) { s in swipeCard(s) } }
                         }
+                        }
                     }
-                    .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
+                    .padding(.horizontal, tinted ? 12 : 16).padding(.top, tinted ? 2 : 4).padding(.bottom, 12)
                 }
                 // 额度一行：居中、钉在页底（寻 10-27：居中好看；同抽屉底那行）；别的 App 递来的文件浮在它上面（12-04）
                 IncomingBanner().padding(.bottom, 8)
@@ -350,7 +367,42 @@ struct CCShiListScreen: View {
         .onAppear { if Preview.screen == "ccshirename" { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { newTitle = "Keep 加 CC师 页"; renaming = m.sessions.first } } }
     }
 
-    private func card(_ s: CCSession) -> some View {
+    /// iPad 会话栏的找会话框（照网页 .srch：底色同对话那边、一圈极淡的边、圆角 13，没有橙钮）
+    private var searchBox: some View {
+        HStack(spacing: 4) {
+            PlainField(text: $q, focused: $qFocused, placeholder: "Search…", font: Theme.uiUser(14), returnKey: .search, selectAllOnFocus: true,
+                       onSubmit: { qFocused = false })
+                .frame(height: 34)
+            if !q.isEmpty {
+                Button { q = "" } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.muted).frame(width: 26, height: 26)
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 4)
+        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.7))
+    }
+
+    /// iPad 会话栏的一行（12-27 寻：照网页）：名字一行，在干活＝暖色呼吸点、没看过＝橙点、右边时间；开着的那个垫白底
+    private func row(_ s: CCSession) -> some View {
+        HStack(spacing: 6) {
+            Text(s.title).font(Font(Theme.uiUser(14))).foregroundColor(Theme.text).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if s.running { CCBusyDot() }
+            if (s.unread ?? 0) > 0 && s.id != selected { Circle().fill(Theme.accent).frame(width: 7, height: 7) }
+            Text(TimeFmt.stamp(s.updated)).font(Theme.round(11.5)).foregroundColor(Theme.muted)
+        }
+        .padding(.vertical, 9).padding(.horizontal, 12)
+        .background(s.id == selected ? Theme.card : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func card(_ s: CCSession) -> some View {
+        if tinted { row(s) } else { phoneCard(s) }
+    }
+
+    private func phoneCard(_ s: CCSession) -> some View {
         // 不用 Button 包（10-30 寻：左滑很难停住）：Button 自己的按压手势会和横拖抢，松手时常被它吃掉
         VStack(alignment: .leading, spacing: tinted ? 4 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -380,13 +432,24 @@ struct CCShiListScreen: View {
                     ("tool-archive", s.archived == true ? "移出归档" : "归档",
                      { swiped = nil; Task { await CCShiAPI.archive(s.id, s.archived != true); await m.load() } }),
                 ],
-                onTap: { if swiped != nil { withAnimation(.easeOut(duration: 0.2)) { swiped = nil } } else { onOpen(s.id) } })   // 有卡开着时点卡片＝收起
+                onTap: { if swiped != nil { withAnimation(.easeOut(duration: 0.2)) { swiped = nil } } else { onOpen(s.id) } },
+                btn: tinted ? 32 : 44)   // 有卡开着时点卡片＝收起
     }
 
     private func newSession() async {
         if Preview.on { return }
         let f = DateFormatter(); f.dateFormat = "M-d HH:mm"
         if let s = try? await CCShiAPI.create("新会话 " + f.string(from: Date())) { onOpen(s.id) }
+    }
+}
+
+/// 会话在干活：暖色小点一呼一吸（照网页 .busy）
+struct CCBusyDot: View {
+    @State private var dim = false
+    var body: some View {
+        Circle().fill(Color(red: 0xD9/255, green: 0x9A/255, blue: 0x66/255)).frame(width: 7, height: 7)
+            .opacity(dim ? 0.35 : 1)
+            .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { dim = true } }
     }
 }
 
@@ -434,16 +497,17 @@ struct CCSwipe<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var actions: [(String, String, () -> Void)]
     var onTap: () -> Void = {}
+    var btn: CGFloat = 44   // iPad 会话栏一行矮（12-27），圆钮跟着小，别把行撑高
     @State private var drag: CGFloat = 0
-    private var w: CGFloat { CGFloat(actions.count) * 54 + 6 }
+    private var w: CGFloat { CGFloat(actions.count) * (btn + 10) + 6 }
     var body: some View {
         ZStack(alignment: .trailing) {
             HStack(spacing: 10) {
                 ForEach(Array(actions.enumerated()), id: \.offset) { _, a in
                     Button(action: a.2) {
-                        Image(a.0).renderingMode(.template).resizable().frame(width: 18, height: 18)
+                        Image(a.0).renderingMode(.template).resizable().frame(width: btn < 40 ? 15 : 18, height: btn < 40 ? 15 : 18)
                             .foregroundColor(Theme.text)
-                            .frame(width: 44, height: 44)
+                            .frame(width: btn, height: btn)
                             .background(Theme.attachBg, in: Circle())
                     }
                     .buttonStyle(.plain)
