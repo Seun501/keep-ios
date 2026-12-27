@@ -75,7 +75,10 @@ struct DoorView: View {
     /// 门上的一个气泡：她的贴右、他的贴左（12-17 寻：原来框总撑到最宽、气泡贴框左边，两边都偏左）
     private func bubble(_ s: String, bg: Color, fg: UIColor, mine: Bool) -> some View {
         let w = min(UIScreen.main.bounds.width * 0.78, 290)
-        return RichText(attr: MD.keNS(s, size: 13.5, weight: .regular, color: fg, lineHeight: 1.55))
+        // 12-27 寻：字体同主对话她的气泡（Cascadia → 苹方），不用宋体；颜色仍按门上两色
+        let attr = NSMutableAttributedString(attributedString: MD.xunNS(s, size: 13.5))
+        attr.addAttribute(.foregroundColor, value: fg, range: NSRange(location: 0, length: attr.length))
+        return RichText(attr: attr)
             .padding(.vertical, 5).padding(.horizontal, 11)   // 12-26 寻：气泡收小一点、字不缩
             .background(bg, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .frame(maxWidth: w * 0.82, alignment: mine ? .trailing : .leading)
