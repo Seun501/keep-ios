@@ -2702,13 +2702,15 @@ enum CCSave {
 }
 
 /// 文件白卡的大小（递来的、她发的同一套）。寻 10-27：别占满屏宽；11-24：再宽一点点；
-/// 12-27：手机上切掉四分之一、上下收薄（窄了胖墩墩）；iPad 照原来大小（窄了显得小）
+/// 12-27：手机上切掉四分之一、上下略收、字小一号（窄了胖墩墩，收太扁字又显大）；iPad 照原来大小（窄了显得小）
 enum CCFileCardSize {
     static let pad = UIDevice.isPad || Preview.screen.hasPrefix("ipad")
     static var width: CGFloat { pad ? min(UIScreen.main.bounds.width * 0.66, 280) : min(UIScreen.main.bounds.width * 0.5, 210) }
     static let padH: CGFloat = pad ? 14 : 13
-    static let padV: CGFloat = pad ? 14 : 9
+    static let padV: CGFloat = pad ? 14 : 12   // 9 太扁、字显大（寻 12-27 晚）；字一起小一号
     static let radius: CGFloat = pad ? 16 : 14
+    static let name: CGFloat = pad ? 14.5 : 13.5
+    static let icon: CGFloat = pad ? 18 : 16
 }
 
 struct CCShowCard: View {
@@ -2724,9 +2726,9 @@ struct CCShowCard: View {
             } else {
                 Button { Task { await open() } } label: {
                     HStack(spacing: 10) {
-                        Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
+                        Image("tool-scroll").renderingMode(.template).resizable().frame(width: CCFileCardSize.icon, height: CCFileCardSize.icon).foregroundColor(Theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(event.name ?? "文件").font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
+                            Text(event.name ?? "文件").font(Theme.round(CCFileCardSize.name, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
                             Text(Self.tag(event)).font(Theme.mono(11.5)).foregroundColor(Theme.muted)   // 只留格式（12-11 寻：「· 点开预览」冗余）
                         }
                         Spacer()
@@ -3108,9 +3110,9 @@ struct CCUserFileCard: View {
             Task { if let d = await CCShiAPI.fsFile(path), let w = CCFilesScreen.doc(name, d) { onOpen(w) }; busy = false }
         } label: {
             HStack(spacing: 10) {
-                Image("tool-scroll").renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundColor(Theme.accent)
+                Image("tool-scroll").renderingMode(.template).resizable().frame(width: CCFileCardSize.icon, height: CCFileCardSize.icon).foregroundColor(Theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(Theme.round(14.5, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
+                    Text(name).font(Theme.round(CCFileCardSize.name, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
                     Text(paste.map { "粘贴 · \(CCPaste.lines($0)) 行" } ?? (ext.isEmpty ? "FILE" : ext)).font(Theme.mono(11.5)).foregroundColor(Theme.muted)
                 }
                 Spacer()
